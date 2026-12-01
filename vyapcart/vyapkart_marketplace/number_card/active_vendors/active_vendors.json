@@ -1,0 +1,19 @@
+{
+ "aggregate_function_based_on": "",
+ "color": "#10b981",
+ "creation": "2026-11-29 00:00:00.000000",
+ "doctype": "Number Card",
+ "document_type": "Vyapcart Vendor",
+ "dynamic_filters_json": "",
+ "filters_json": "[]",
+ "function": "Count",
+ "is_public": 0,
+ "label": "Active Vendors",
+ "modified": "2026-11-29 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "VyapKart Marketplace",
+ "name": "Active Vendors",
+ "owner": "Administrator",
+ "show_percentage_stats": 0,
+ "stats_time_interval": "Daily"
+}

@@ -1,0 +1,214 @@
+{
+ "actions": [],
+ "creation": "2026-11-29 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "section_break_provider",
+  "enabled",
+  "provider",
+  "api_key",
+  "api_secret",
+  "sender_id",
+  "sender_remitter",
+  "base_url",
+  "column_break",
+  "otp_length",
+  "otp_expiry_minutes",
+  "resend_cooldown_seconds",
+  "max_attempts",
+  "test_mode",
+  "section_break_message",
+  "otp_template",
+  "section_break_razorpay",
+  "razorpay_enabled",
+  "razorpay_key_id",
+  "razorpay_key_secret",
+  "razorpay_webhook_secret",
+  "razorpay_mode",
+  "section_break_notes",
+  "notes"
+ ],
+ "fields": [
+  {
+   "fieldname": "section_break_provider",
+   "fieldtype": "Section Break",
+   "label": "SMS Provider"
+  },
+  {
+   "default": "0",
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Enabled"
+  },
+  {
+   "default": "Custom",
+   "fieldname": "provider",
+   "fieldtype": "Select",
+   "label": "Provider",
+   "options": "Custom\nMSG91\nTwilio\nSendinBlue\nTextlocal\nBulkSMS\nOther"
+  },
+  {
+   "fieldname": "api_key",
+   "fieldtype": "Password",
+   "label": "API Key",
+   "description": "Your SMS provider API key / auth token."
+  },
+  {
+   "fieldname": "api_secret",
+   "fieldtype": "Password",
+   "label": "API Secret",
+   "description": "Your SMS provider API secret / auth password (if any)."
+  },
+  {
+   "fieldname": "sender_id",
+   "fieldtype": "Data",
+   "label": "Sender ID",
+   "description": "The sender identifier registered with your provider (e.g. 6-char alphanumeric for India)."
+  },
+  {
+   "fieldname": "sender_remitter",
+   "fieldtype": "Data",
+   "label": "Sender Remitter"
+  },
+  {
+   "fieldname": "base_url",
+   "fieldtype": "Data",
+   "label": "API Base URL",
+   "description": "e.g. https://api.msg91.com or your custom gateway endpoint."
+  },
+  {
+   "fieldname": "column_break",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "6",
+   "fieldname": "otp_length",
+   "fieldtype": "Int",
+   "label": "OTP Length",
+   "description": "Number of digits in the OTP (default 6)."
+  },
+  {
+   "default": "5",
+   "fieldname": "otp_expiry_minutes",
+   "fieldtype": "Int",
+   "label": "OTP Expiry (minutes)",
+   "description": "How long an OTP is valid before it expires."
+  },
+  {
+   "default": "30",
+   "fieldname": "resend_cooldown_seconds",
+   "fieldtype": "Int",
+   "label": "Resend Cooldown (seconds)",
+   "description": "Minimum seconds between OTP sends to the same number."
+  },
+  {
+   "default": "5",
+   "fieldname": "max_attempts",
+   "fieldtype": "Int",
+   "label": "Max Verify Attempts",
+   "description": "Max incorrect OTP attempts before it is invalidated."
+  },
+  {
+   "default": "0",
+   "fieldname": "test_mode",
+   "fieldtype": "Check",
+   "label": "Test Mode",
+   "description": "When ON, log the OTP instead of sending a real SMS (useful for local testing)."
+  },
+  {
+   "fieldname": "section_break_message",
+   "fieldtype": "Section Break",
+   "label": "SMS Message"
+  },
+  {
+   "default": "Your VyapKart OTP is {otp}. It is valid for {minutes} minutes. Do not share it with anyone.",
+   "fieldname": "otp_template",
+   "fieldtype": "Small Text",
+   "label": "OTP Message Template",
+   "description": "Placeholders: {otp}, {minutes}. The message is sent as-is."
+  },
+  {
+   "fieldname": "section_break_razorpay",
+   "fieldtype": "Section Break",
+   "label": "Razorpay"
+  },
+  {
+   "default": "0",
+   "fieldname": "razorpay_enabled",
+   "fieldtype": "Check",
+   "label": "Enable Razorpay",
+   "description": "When ON, the 'Pay Online' checkout method uses Razorpay."
+  },
+  {
+   "fieldname": "razorpay_key_id",
+   "fieldtype": "Data",
+   "label": "Razorpay Key ID",
+   "description": "Your Razorpay API key ID (rzp_live_... or rzp_test_...)."
+  },
+  {
+   "fieldname": "razorpay_key_secret",
+   "fieldtype": "Password",
+   "label": "Razorpay Key Secret"
+  },
+  {
+   "fieldname": "razorpay_webhook_secret",
+   "fieldtype": "Password",
+   "label": "Razorpay Webhook Secret",
+   "description": "The signing secret for verifying Razorpay payment webhooks."
+  },
+  {
+   "default": "Test",
+   "fieldname": "razorpay_mode",
+   "fieldtype": "Select",
+   "label": "Razorpay Mode",
+   "options": "Test\nLive"
+  },
+  {
+   "fieldname": "section_break_notes",
+   "fieldtype": "Section Break",
+   "label": "Notes"
+  },
+  {
+   "fieldname": "notes",
+   "fieldtype": "Text",
+   "label": "Notes",
+   "description": "Internal notes about the provider/credentials."
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-11-29 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "VyapKart Marketplace",
+ "name": "Vyapkart Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Marketplace Admin",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

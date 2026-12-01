@@ -1,0 +1,52 @@
+{
+ "name": "Vyapcart Commission Configuration",
+ "doctype": "DocType",
+ "module": "VyapKart Marketplace",
+ "engine": "InnoDB",
+ "issingle": 1,
+ "fields": [
+  {
+   "fieldname": "default_commission_rate",
+   "fieldtype": "Percent",
+   "label": "Default Commission Rate",
+   "default": "0.00",
+   "description": "Applied when a vendor has no specific override."
+  },
+  {
+   "fieldname": "commission_rules",
+   "fieldtype": "Table",
+   "label": "Commission Rules",
+   "options": "Vyapcart Commission Rule",
+   "description": "Per-vendor overrides."
+  },
+  {
+   "fieldname": "is_active",
+   "fieldtype": "Check",
+   "label": "Is Active",
+   "default": "1"
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1
+  },
+  {
+   "role": "Marketplace Admin",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1
+  },
+  {
+   "role": "Vendor",
+   "read": 1,
+   "write": 0,
+   "create": 0,
+   "delete": 0
+  }
+ ]
+}

@@ -1,0 +1,7 @@
+{
+ "name": "Store Customer",
+ "doctype": "Role",
+ "role_name": "Store Customer",
+ "desk_access": 0,
+ "is_custom": 1
+}

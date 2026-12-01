@@ -1,0 +1,299 @@
+{
+ "app": "vyapcart",
+ "charts": [
+  {
+   "chart_name": "Vendor Applications Trend",
+   "label": "Vendor Applications Trend"
+  }
+ ],
+ "content": "[{\"id\":\"vpdBlock0001\",\"type\":\"custom_block\",\"data\":{\"custom_block_name\":\"Vyapcart Vendor Dashboard\",\"col\":12}},{\"id\":\"vpdCard0001\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Vendor Applications\",\"col\":4}},{\"id\":\"vpdCard0002\",\"type\":\"number_card\",\"data\":{\"number_card_name\":\"Active Vendors\",\"col\":4}},{\"id\":\"vpdChart0001\",\"type\":\"chart\",\"data\":{\"chart_name\":\"Vendor Applications Trend\",\"col\":4}}]",
+ "creation": "2026-11-29 00:00:00.000000",
+ "custom_blocks": [
+  {
+   "custom_block_name": "Vyapcart Vendor Dashboard",
+   "label": "Vyapcart Vendor Dashboard"
+  }
+ ],
+ "docstatus": 0,
+ "doctype": "Workspace",
+ "for_user": "",
+ "hide_custom": 0,
+ "icon": "store",
+ "idx": 1,
+ "is_hidden": 0,
+ "label": "Vendor Portal",
+ "links": [
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Store",
+   "link_count": 0,
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "My Products",
+   "link_count": 0,
+   "link_to": "Vyapcart Product",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Add Product",
+   "link_count": 0,
+   "link_to": "Vyapcart Product",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Product Categories",
+   "link_count": 0,
+   "link_to": "Vyapcart Product Category",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Store Profile",
+   "link_count": 0,
+   "link_to": "Vyapcart Vendor",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Orders",
+   "link_count": 0,
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "My Orders",
+   "link_count": 0,
+   "link_to": "Vyapcart Vendor Order",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Pending Orders",
+   "link_count": 0,
+   "link_to": "Vyapcart Vendor Order",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Finance",
+   "link_count": 0,
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "My Earnings",
+   "link_count": 0,
+   "link_to": "Vyapcart Vendor Earning",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Payout Requests",
+   "link_count": 0,
+   "link_to": "Vyapcart Payout",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Payout History",
+   "link_count": 0,
+   "link_to": "Vyapcart Payout",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Sales Reports",
+   "link_count": 0,
+   "link_to": "Vyapcart Sales Report",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  }
+ ],
+ "modified": "2026-11-29 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "VyapKart Marketplace",
+ "name": "Vendor Portal",
+ "number_cards": [
+  {
+   "label": "Vendor Applications",
+   "number_card_name": "Vendor Applications"
+  },
+  {
+   "label": "Active Vendors",
+   "number_card_name": "Active Vendors"
+  }
+ ],
+ "owner": "Administrator",
+ "parent_page": "",
+ "public": 1,
+ "quick_lists": [],
+ "restrict_to_domain": "",
+ "roles": [
+  {
+   "role": "Vendor"
+  },
+  {
+   "role": "Marketplace Admin"
+  },
+  {
+   "role": "System Manager"
+  }
+ ],
+ "sequence_id": 20.0,
+ "shortcuts": [
+  {
+   "color": "#3b82f6",
+   "doc_view": "List",
+   "label": "My Products",
+   "link_to": "Vyapcart Product",
+   "stats_filter": "[]",
+   "type": "DocType"
+  },
+  {
+   "color": "#10b981",
+   "doc_view": "New",
+   "label": "Add Product",
+   "link_to": "Vyapcart Product",
+   "stats_filter": "[]",
+   "type": "DocType"
+  },
+  {
+   "color": "#f59e0b",
+   "doc_view": "List",
+   "label": "My Orders",
+   "link_to": "Vyapcart Vendor Order",
+   "stats_filter": "[]",
+   "type": "DocType"
+  },
+  {
+   "color": "#8b5cf6",
+   "doc_view": "List",
+   "label": "Payout Requests",
+   "link_to": "Vyapcart Payout",
+   "stats_filter": "[]",
+   "type": "DocType"
+  },
+  {
+   "color": "#06b6d4",
+   "doc_view": "List",
+   "label": "Store Profile",
+   "link_to": "Vyapcart Vendor",
+   "stats_filter": "[]",
+   "type": "DocType"
+  }
+ ],
+ "sidebar_items": [
+  {
+   "child": 0,
+   "collapsible": 1,
+   "default_workspace": 0,
+   "icon": "store",
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Vendor Portal",
+   "link_to": "Vendor Portal",
+   "link_type": "Workspace",
+   "open_in_new_tab": 0,
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
+   "child": 0,
+   "collapsible": 1,
+   "default_workspace": 0,
+   "icon": "box",
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Products",
+   "link_to": "Vyapcart Product",
+   "link_type": "DocType",
+   "open_in_new_tab": 0,
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
+   "child": 0,
+   "collapsible": 1,
+   "default_workspace": 0,
+   "icon": "shopping-cart",
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Orders",
+   "link_to": "Vyapcart Vendor Order",
+   "link_type": "DocType",
+   "open_in_new_tab": 0,
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
+   "child": 0,
+   "collapsible": 1,
+   "default_workspace": 0,
+   "icon": "hr",
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Earnings",
+   "link_to": "Vyapcart Vendor Earning",
+   "link_type": "DocType",
+   "open_in_new_tab": 0,
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
+   "child": 0,
+   "collapsible": 1,
+   "default_workspace": 0,
+   "icon": "bank",
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Payouts",
+   "link_to": "Vyapcart Payout",
+   "link_type": "DocType",
+   "open_in_new_tab": 0,
+   "show_arrow": 0,
+   "type": "Link"
+  }
+ ],
+ "standard": 1,
+ "title": "Vendor Portal",
+ "type": "Workspace"
+}

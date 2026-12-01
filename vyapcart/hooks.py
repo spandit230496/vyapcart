@@ -147,10 +147,25 @@ app_license = "mit"
 # -----------
 # Permissions evaluated in scripted ways
 
-# permission_query_conditions = {
-# 	"Event": "frappe.desk.doctype.event.event.get_permission_query_conditions",
-# }
-#
+permission_query_conditions = {
+	"Vyapcart Vendor": "vyapcart.vyapkart_marketplace.doctype.vyapcart_vendor.vyapcart_vendor.get_permission_query_conditions",
+	"Vyapcart Product": "vyapcart.vyapkart_marketplace.doctype.vyapcart_product.vyapcart_product.get_permission_query_conditions",
+	"Vyapcart Vendor Order": "vyapcart.vyapkart_marketplace.doctype.vyapcart_vendor_order.vyapcart_vendor_order.get_permission_query_conditions",
+	"Vyapcart Marketplace Order": "vyapcart.vyapkart_marketplace.doctype.vyapcart_marketplace_order.vyapcart_marketplace_order.get_permission_query_conditions",
+	"Vyapcart Vendor Earning": "vyapcart.vyapkart_marketplace.doctype.vyapcart_vendor_earning.vyapcart_vendor_earning.get_permission_query_conditions",
+	"Vyapcart Payout Request": "vyapcart.vyapkart_marketplace.doctype.vyapcart_payout_request.vyapcart_payout_request.get_permission_query_conditions",
+	"Vyapcart Payout": "vyapcart.vyapkart_marketplace.doctype.vyapcart_payout.vyapcart_payout.get_permission_query_conditions",
+}
+
+has_permission = {
+	"Vyapcart Product": "vyapcart.vyapkart_marketplace.doctype.vyapcart_product.vyapcart_product.has_permission",
+	"Vyapcart Vendor Order": "vyapcart.vyapkart_marketplace.doctype.vyapcart_vendor_order.vyapcart_vendor_order.has_permission",
+	"Vyapcart Marketplace Order": "vyapcart.vyapkart_marketplace.doctype.vyapcart_marketplace_order.vyapcart_marketplace_order.has_permission",
+	"Vyapcart Vendor Earning": "vyapcart.vyapkart_marketplace.doctype.vyapcart_vendor_earning.vyapcart_vendor_earning.has_permission",
+	"Vyapcart Payout Request": "vyapcart.vyapkart_marketplace.doctype.vyapcart_payout_request.vyapcart_payout_request.has_permission",
+	"Vyapcart Payout": "vyapcart.vyapkart_marketplace.doctype.vyapcart_payout.vyapcart_payout.has_permission",
+}
+
 # has_permission = {
 # 	"Event": "frappe.desk.doctype.event.event.has_permission",
 # }
