@@ -46,6 +46,32 @@
    "label": "ERPNext Customer",
    "options": "Customer",
    "read_only": 1
+  },
+  {
+   "fieldname": "referral_code",
+   "fieldtype": "Data",
+   "label": "Referral Code",
+   "read_only": 1
+  },
+  {
+   "fieldname": "referred_by",
+   "fieldtype": "Link",
+   "label": "Referred By",
+   "options": "Vyapcart Store Customer"
+  },
+  {
+   "default": "0",
+   "fieldname": "referral_reward_amount",
+   "fieldtype": "Currency",
+   "label": "Referral Reward Amount",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "referrals_count",
+   "fieldtype": "Int",
+   "label": "Referrals Count",
+   "read_only": 1
   }
 ],
  "permissions": [

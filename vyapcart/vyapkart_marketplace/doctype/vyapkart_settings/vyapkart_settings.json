@@ -55,6 +55,17 @@
   "favicon",
   "section_break_offers",
   "storefront_offers",
+  "section_break_support",
+  "support_email",
+  "support_phone",
+  "support_whatsapp",
+  "help_url",
+  "help_faqs",
+  "section_break_referral",
+  "referral_enabled",
+  "referral_reward_amount",
+  "referral_reward_percentage",
+  "referral_welcome_bonus",
   "section_break_notes",
   "notes"
  ],
@@ -359,6 +370,68 @@
    "label": "Storefront Offers",
    "options": "Vyapkart Storefront Offer",
    "description": "Banners shown in the storefront offers carousel."
+  },
+  {
+   "fieldname": "section_break_support",
+   "fieldtype": "Section Break",
+   "label": "Support / Help"
+  },
+  {
+   "fieldname": "support_email",
+   "fieldtype": "Data",
+   "label": "Support Email",
+   "options": "Email"
+  },
+  {
+   "fieldname": "support_phone",
+   "fieldtype": "Data",
+   "label": "Support Phone"
+  },
+  {
+   "fieldname": "support_whatsapp",
+   "fieldtype": "Data",
+   "label": "Support WhatsApp"
+  },
+  {
+   "fieldname": "help_url",
+   "fieldtype": "Data",
+   "label": "Help Center URL"
+  },
+  {
+   "fieldname": "help_faqs",
+   "fieldtype": "Table",
+   "label": "Help FAQs",
+   "options": "Vyapkart Help FAQ",
+   "description": "Questions shown on the storefront Help page."
+  },
+  {
+   "fieldname": "section_break_referral",
+   "fieldtype": "Section Break",
+   "label": "Referral"
+  },
+  {
+   "default": "1",
+   "fieldname": "referral_enabled",
+   "fieldtype": "Check",
+   "label": "Enable Referrals"
+  },
+  {
+   "default": "50",
+   "fieldname": "referral_reward_amount",
+   "fieldtype": "Currency",
+   "label": "Referral Reward Amount"
+  },
+  {
+   "default": "5",
+   "fieldname": "referral_reward_percentage",
+   "fieldtype": "Percent",
+   "label": "Referral Reward Percentage"
+  },
+  {
+   "default": "0",
+   "fieldname": "referral_welcome_bonus",
+   "fieldtype": "Currency",
+   "label": "Referral Welcome Bonus"
   },
   {
    "fieldname": "section_break_notes",

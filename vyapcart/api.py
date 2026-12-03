@@ -253,6 +253,19 @@ def get_storefront_config():
     except Exception:
         wholesale_vendors = []
 
+    # Active FAQs, sorted by sort_order.
+    faqs = []
+    for f in (settings.get("help_faqs") or []):
+        if not f.get("is_active", 0):
+            continue
+        faqs.append(
+            {
+                "question": f.get("question", ""),
+                "answer": f.get("answer", ""),
+            }
+        )
+    faqs.sort(key=lambda x: int(x.get("sort_order") or 0))
+
     return {
         "brand_name": settings.get("brand_name") or "Vyapkart",
         "brand_tagline": settings.get("brand_tagline") or "",
@@ -261,6 +274,98 @@ def get_storefront_config():
         "favicon": _file_url(settings.get("favicon", "")),
         "offers": offers,
         "wholesale_vendors": wholesale_vendors,
+        # Support / Help
+        "support_email": settings.get("support_email") or "",
+        "support_phone": settings.get("support_phone") or "",
+        "support_whatsapp": settings.get("support_whatsapp") or "",
+        "help_url": settings.get("help_url") or "",
+        "help_faqs": faqs,
+        # Referral
+        "referral_enabled": bool(settings.get("referral_enabled", 0)),
+        "referral_reward_amount": float(settings.get("referral_reward_amount") or 0),
+        "referral_reward_percentage": float(settings.get("referral_reward_percentage") or 0),
+        "referral_welcome_bonus": float(settings.get("referral_welcome_bonus") or 0),
+    }
+
+
+@frappe.whitelist(allow_guest=True)
+def submit_help_request(subject, message, category="Other", email="", phone=""):
+    """Create a support ticket (Vyapkart Help Request) from the storefront.
+
+    Public endpoint. Optionally attributes the ticket to the logged-in customer.
+    """
+    subject = (subject or "").strip()
+    message = (message or "").strip()
+    if not subject or not message:
+        frappe.throw(_("Subject and message are required."))
+
+    try:
+        doc = frappe.new_doc("Vyapkart Help Request")
+        doc.subject = subject[:140]
+        doc.category = (category or "Other")[:40]
+        doc.message = message[:2000]
+        doc.email = (email or "").strip()[:140]
+        doc.phone = (phone or "").strip()[:20]
+        doc.status = "New"
+        doc.flags.ignore_permissions = True
+        doc.save(ignore_permissions=True)
+
+        # Attribute to the logged-in customer if present.
+        try:
+            cust = _current_customer_name()
+            if cust:
+                frappe.db.set_value("Vyapkart Help Request", doc.name, {"customer": cust})
+        except Exception:
+            pass
+
+        return {"name": doc.name, "message": "Support request submitted successfully."}
+    except frappe.ValidationError as e:
+        frappe.throw(_(str(e)))
+
+
+def _current_customer_name():
+    """Return the Vyapcart Store Customer linked to the logged-in user, or None."""
+    if frappe.session.user in (None, "Guest", "Administrator"):
+        return None
+    user = frappe.session.user
+    cust = frappe.db.get_value("Vyapcart Store Customer", {"user": user}, "name")
+    if not cust:
+        cust = frappe.db.get_value("Vyapcart Store Customer", {"email": user}, "name")
+    return cust
+
+
+@frappe.whitelist()
+def get_referral_info():
+    """Return the logged-in customer's referral code, share link, and stats."""
+    cust_name = _current_customer_name()
+    if not cust_name:
+        frappe.throw(_("Please log in to view your referral link."), frappe.PermissionError)
+
+    cust = frappe.get_doc("Vyapcart Store Customer", cust_name)
+    settings = frappe.get_cached_doc("Vyapkart Settings")
+    enabled = bool(settings.get("referral_enabled", 0))
+
+    code = cust.get("referral_code") or f"VY{cust.phone[-6:]}" if cust.phone else ""
+    if not code:
+        code = f"VY{cust.name[-6:]}"
+    # Persist a derived code if missing.
+    if not cust.get("referral_code") and code:
+        try:
+            frappe.db.set_value("Vyapcart Store Customer", cust_name, {"referral_code": code})
+        except Exception:
+            pass
+
+    return {
+        "enabled": enabled,
+        "code": code,
+        "phone": cust.phone or "",
+        "customer_name": cust.customer_name or "",
+        "referrals_count": int(cust.get("referrals_count") or 0),
+        "reward_earned": float(cust.get("referral_reward_amount") or 0),
+        "reward_amount": float(settings.get("referral_reward_amount") or 0),
+        "reward_percentage": float(settings.get("referral_reward_percentage") or 0),
+        "welcome_bonus": float(settings.get("referral_welcome_bonus") or 0),
+        "referred_by": cust.get("referred_by") or "",
     }
 
 
@@ -2320,12 +2425,15 @@ def send_otp(phone):
 
 
 @frappe.whitelist(allow_guest=True)
-def verify_otp_login(phone, otp):
+def verify_otp_login(phone, otp, referral=None):
     """Verify an OTP and log the user in (or create the account on first login).
 
     Public endpoint. If a User exists for the normalized phone, they are logged
     in. Otherwise a User + Vyapcart Store Customer record is created (Store
     Customer role ONLY — never Vendor) and logged in.
+
+    `referral` (optional): a referral code from a friend's share link. Applied
+    only on FIRST-TIME account creation (never re-applied to existing users).
     """
     from vyapcart.otp_service import normalize_phone, verify_otp
 
@@ -2345,14 +2453,68 @@ def verify_otp_login(phone, otp):
             "User", {"mobile_no": normalized}, "email"
         )
     if not user_email:
-        user_email = _create_otp_user(normalized)
+        user_email = _create_otp_user(normalized, referral=referral)
 
     # Auto-login (sets the session cookie).
     frappe.local.login_manager.login_as(user_email)
     return {"message": "Logged in successfully.", "email": user_email, "phone": normalized}
 
 
-def _create_otp_user(normalized_phone):
+def _resolve_referral(referral):
+    """Resolve a referral code to the referring Vyapcart Store Customer name.
+
+    Returns None if invalid/disabled. Guards against self-referral by only
+    returning the referrer (the phone check happens in the caller).
+    """
+    if not referral:
+        return None
+    settings = frappe.get_cached_doc("Vyapkart Settings")
+    if not settings.get("referral_enabled", 0):
+        return None
+    referral = str(referral).strip()
+    # Match the stored referral code, or fall back to matching by phone.
+    referrer = frappe.db.get_value(
+        "Vyapcart Store Customer", {"referral_code": referral}, "name"
+    )
+    if not referrer:
+        # Allow the raw code to be the referrer's phone number too.
+        referrer = frappe.db.get_value(
+            "Vyapcart Store Customer", {"phone": referral}, "name"
+        )
+    return referrer
+
+
+def _apply_referral(customer_name, referrer_name, normalized_phone):
+    """Link a newly-created customer to its referrer and credit both parties.
+
+    Credits the referrer's referral_reward_amount and increments referrals_count.
+    """
+    if not referrer_name or referrer_name == customer_name:
+        return
+    referrer = frappe.get_doc("Vyapcart Store Customer", referrer_name)
+    if referrer.phone == normalized_phone:
+        return  # self-referral guard
+    try:
+        settings = frappe.get_cached_doc("Vyapkart Settings")
+        reward = float(settings.get("referral_reward_amount") or 0)
+        # Credit the referrer on the referring customer record.
+        frappe.db.set_value(
+            "Vyapcart Store Customer",
+            referrer_name,
+            {
+                "referral_reward_amount": (referrer.get("referral_reward_amount") or 0) + reward,
+                "referrals_count": (referrer.get("referrals_count") or 0) + 1,
+            },
+        )
+        # Record who referred this new customer.
+        frappe.db.set_value("Vyapcart Store Customer", customer_name, {"referred_by": referrer_name})
+        frappe.db.commit()
+    except Exception as e:
+        frappe.log_error(f"Referral apply failed: {e}", "Referral")
+        frappe.db.rollback()
+
+
+def _create_otp_user(normalized_phone, referral=None):
     """Create a User + Store Customer for a phone-OTP login. NEVER grants Vendor."""
     # Derive a stable email from the phone so the account is unique + reusable.
     email = f"user{normalized_phone}@vyapkart.local"
@@ -2382,6 +2544,15 @@ def _create_otp_user(normalized_phone):
         sc.phone = normalized_phone
         sc.flags.ignore_permissions = True
         sc.save(ignore_permissions=True)
+
+        # Derive a stable, human-friendly referral code from the phone.
+        code = f"VY{normalized_phone[-6:]}"
+        frappe.db.set_value("Vyapcart Store Customer", sc.name, {"referral_code": code})
+
+        # Apply the referrer's code (first-time signup only).
+        referrer_name = _resolve_referral(referral)
+        if referrer_name:
+            _apply_referral(sc.name, referrer_name, normalized_phone)
 
     return email
 
