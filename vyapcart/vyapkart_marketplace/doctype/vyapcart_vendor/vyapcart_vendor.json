@@ -13,6 +13,25 @@
    "reqd": 1
   },
   {
+   "fieldname": "profile_image",
+   "fieldtype": "Attach Image",
+   "label": "Profile Image",
+   "options": "Image"
+  },
+  {
+   "fieldname": "rating_avg",
+   "fieldtype": "Float",
+   "label": "Average Rating",
+   "read_only": 1,
+   "precision": "1"
+  },
+  {
+   "fieldname": "rating_count",
+   "fieldtype": "Int",
+   "label": "Rating Count",
+   "read_only": 1
+  },
+  {
    "fieldname": "user",
    "fieldtype": "Link",
    "label": "User",
@@ -46,6 +65,13 @@
    "label": "Status",
    "options": "Pending\nActive\nSuspended\nInactive",
    "default": "Pending"
+  },
+  {
+   "default": "0",
+   "fieldname": "wholesale_enabled",
+   "fieldtype": "Check",
+   "label": "Wholesale Enabled",
+   "description": "When ON, this vendor appears in the storefront's wholesale vendors section and can sell at wholesale prices."
   },
   {
    "fieldname": "section_break_business",

@@ -26,6 +26,35 @@
   "razorpay_key_secret",
   "razorpay_webhook_secret",
   "razorpay_mode",
+  "section_break_image",
+  "storage_backend",
+  "storage_public_url",
+  "sb_cloudinary",
+  "cloudinary_cloud_name",
+  "cloudinary_api_key",
+  "cloudinary_api_secret",
+  "cloudinary_folder",
+  "sb_aws",
+  "aws_bucket",
+  "aws_region",
+  "aws_access_key",
+  "aws_secret_key",
+  "sb_gcs",
+  "gcs_project",
+  "gcs_bucket",
+  "gcs_credentials",
+  "gcs_public_url",
+  "sb_azure",
+  "azure_connection_string",
+  "azure_container",
+  "section_break_storefront",
+  "brand_name",
+  "brand_tagline",
+  "brand_logo",
+  "brand_photo",
+  "favicon",
+  "section_break_offers",
+  "storefront_offers",
   "section_break_notes",
   "notes"
  ],
@@ -163,6 +192,173 @@
    "fieldtype": "Select",
    "label": "Razorpay Mode",
    "options": "Test\nLive"
+  },
+  {
+   "fieldname": "section_break_image",
+   "fieldtype": "Section Break",
+   "label": "Image Upload Provider",
+   "description": "Choose where product and profile photos are stored. local keeps them in Frappe's /files; cloud backends mirror them and serve from the provider CDN."
+  },
+  {
+   "default": "local",
+   "fieldname": "storage_backend",
+   "fieldtype": "Select",
+   "label": "Storage Backend",
+   "options": "local\ns3\ngcs\nazure\ncloudinary",
+   "description": "local = Frappe file system (default). Switching to s3/gcs/azure/cloudinary is a config change — the upload code stays the same."
+  },
+  {
+   "fieldname": "storage_public_url",
+   "fieldtype": "Data",
+   "label": "Public URL Base (optional)",
+   "description": "Optional CDN/base URL prefix for cloud backends that don't set their own public_url (e.g. https://res.cloudinary.com/...). Leave blank to use the provider's default URL."
+  },
+  {
+   "fieldname": "sb_cloudinary",
+   "fieldtype": "Section Break",
+   "label": "Cloudinary",
+   "depends_on": "eval:doc.storage_backend==\"cloudinary\""
+  },
+  {
+   "fieldname": "cloudinary_cloud_name",
+   "fieldtype": "Data",
+   "label": "Cloud Name",
+   "description": "Your Cloudinary cloud_name (from the Cloudinary console)."
+  },
+  {
+   "fieldname": "cloudinary_api_key",
+   "fieldtype": "Data",
+   "label": "API Key"
+  },
+  {
+   "fieldname": "cloudinary_api_secret",
+   "fieldtype": "Password",
+   "label": "API Secret"
+  },
+  {
+   "default": "vyapkart",
+   "fieldname": "cloudinary_folder",
+   "fieldtype": "Data",
+   "label": "Folder",
+   "description": "Cloudinary folder to upload into (default 'vyapkart')."
+  },
+  {
+   "fieldname": "sb_aws",
+   "fieldtype": "Section Break",
+   "label": "AWS S3",
+   "depends_on": "eval:doc.storage_backend==\"s3\""
+  },
+  {
+   "fieldname": "aws_bucket",
+   "fieldtype": "Data",
+   "label": "Bucket"
+  },
+  {
+   "fieldname": "aws_region",
+   "fieldtype": "Data",
+   "label": "Region"
+  },
+  {
+   "fieldname": "aws_access_key",
+   "fieldtype": "Data",
+   "label": "Access Key"
+  },
+  {
+   "fieldname": "aws_secret_key",
+   "fieldtype": "Password",
+   "label": "Secret Key"
+  },
+  {
+   "fieldname": "sb_gcs",
+   "fieldtype": "Section Break",
+   "label": "Google Cloud Storage",
+   "depends_on": "eval:doc.storage_backend==\"gcs\""
+  },
+  {
+   "fieldname": "gcs_project",
+   "fieldtype": "Data",
+   "label": "Project ID"
+  },
+  {
+   "fieldname": "gcs_bucket",
+   "fieldtype": "Data",
+   "label": "Bucket"
+  },
+  {
+   "fieldname": "gcs_credentials",
+   "fieldtype": "Password",
+   "label": "Service Account JSON",
+   "description": "Paste the full service-account key JSON, or set GOOGLE_APPLICATION_CREDENTIALS env var."
+  },
+  {
+   "fieldname": "gcs_public_url",
+   "fieldtype": "Data",
+   "label": "Public URL Base (optional)",
+   "description": "e.g. https://storage.googleapis.com/<bucket>. Leave blank to use the blob's public URL."
+  },
+  {
+   "fieldname": "sb_azure",
+   "fieldtype": "Section Break",
+   "label": "Azure Blob Storage",
+   "depends_on": "eval:doc.storage_backend==\"azure\""
+  },
+  {
+   "fieldname": "azure_connection_string",
+   "fieldtype": "Password",
+   "label": "Connection String"
+  },
+  {
+   "fieldname": "azure_container",
+   "fieldtype": "Data",
+   "label": "Container"
+  },
+  {
+   "fieldname": "section_break_storefront",
+   "fieldtype": "Section Break",
+   "label": "Storefront Branding"
+  },
+  {
+   "default": "Vyapkart",
+   "fieldname": "brand_name",
+   "fieldtype": "Data",
+   "label": "Brand Name",
+   "description": "Shown in the storefront header/footer and as the browser tab title."
+  },
+  {
+   "fieldname": "brand_tagline",
+   "fieldtype": "Data",
+   "label": "Brand Tagline",
+   "description": "Optional tagline shown in the footer / meta description."
+  },
+  {
+   "fieldname": "brand_logo",
+   "fieldtype": "Attach Image",
+   "label": "Brand Logo",
+   "description": "Used in the storefront header (desktop + mobile) and footer. Falls back to the bundled logo if empty."
+  },
+  {
+   "fieldname": "brand_photo",
+   "fieldtype": "Attach Image",
+   "label": "Brand Photo",
+   "description": "Optional hero/banner photo shown on the storefront home page."
+  },
+  {
+   "fieldname": "favicon",
+   "fieldtype": "Attach Image",
+   "label": "Favicon",
+   "description": "Browser tab icon. Falls back to the bundled favicon if empty."
+  },
+  {
+   "fieldname": "section_break_offers",
+   "fieldtype": "Section Break",
+   "label": "Storefront Offers"
+  },
+  {
+   "fieldname": "storefront_offers",
+   "fieldtype": "Table",
+   "label": "Storefront Offers",
+   "options": "Vyapkart Storefront Offer",
+   "description": "Banners shown in the storefront offers carousel."
   },
   {
    "fieldname": "section_break_notes",

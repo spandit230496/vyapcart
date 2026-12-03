@@ -174,13 +174,13 @@ has_permission = {
 # ---------------
 # Hook on document methods and events
 
-# doc_events = {
-# 	"*": {
-# 		"on_update": "method",
-# 		"on_cancel": "method",
-# 		"on_trash": "method"
-# 	}
-# }
+# Global save hook: attach any File referenced by an Attach/Attach Image field
+# to its owning doc, so Frappe's unattached-file cleanup never deletes photos.
+doc_events = {
+    "*": {
+        "validate": "vyapcart.attachments.attach_files_on_save",
+    },
+}
 
 # Scheduled Tasks
 # ---------------

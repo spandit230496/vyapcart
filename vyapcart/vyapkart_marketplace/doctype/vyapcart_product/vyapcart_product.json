@@ -85,6 +85,19 @@
    "reqd": 1
   },
   {
+   "fieldname": "wholesale_price",
+   "fieldtype": "Currency",
+   "label": "Wholesale Price",
+   "description": "Price per unit when bought in wholesale quantity (>= MOQ). Leave 0 to disable wholesale for this product."
+  },
+  {
+   "default": "0",
+   "fieldname": "wholesale_moq",
+   "fieldtype": "Int",
+   "label": "Wholesale MOQ",
+   "description": "Minimum order quantity to qualify for the wholesale price."
+  },
+  {
    "default": "0",
    "fieldname": "stock_qty",
    "fieldtype": "Float",

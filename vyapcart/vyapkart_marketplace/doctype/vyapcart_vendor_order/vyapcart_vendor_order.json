@@ -63,7 +63,7 @@
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Status",
-   "options": "Pending\nAccepted\nProcessing\nPacked\nShipped\nCompleted\nRejected\nCancelled",
+   "options": "Pending\nAccepted\nProcessing\nPacked\nShipped\nDelivered\nCompleted\nRejected\nCancelled",
    "read_only": 1
   },
   {

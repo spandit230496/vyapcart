@@ -18,12 +18,60 @@ def _as_float(v):
         return 0.0
 
 
+def _attach_file_to_doc(file_url, dt, dn, fieldname=None):
+    """Attach an existing (possibly unattached) File record to a document.
+
+    Frappe's periodic cleanup deletes public Files with no attached_to_doctype,
+    so any profile/uploaded image MUST be linked to its owning doc or it will
+    silently disappear. This links the File record for `file_url` to `dt`/`dn`
+    (idempotent — a no-op if already attached). Returns True on change.
+    """
+    if not file_url or not dt or not dn:
+        return False
+    fname = str(file_url).split("/")[-1]
+    file_doc = frappe.db.get_value(
+        "File",
+        {"file_name": fname},
+        ["name", "attached_to_doctype", "attached_to_name"],
+        as_dict=True,
+    )
+    if not file_doc:
+        return False
+    if file_doc.attached_to_doctype == dt and file_doc.attached_to_name == dn:
+        return False  # already attached
+    frappe.db.set_value(
+        "File",
+        file_doc.name,
+        {
+            "attached_to_doctype": dt,
+            "attached_to_name": dn,
+            "attached_to_field": fieldname or "",
+        },
+    )
+    return True
+
+
 def _as_int(v):
     """Coerce a value to int safely (HTTP query params are strings)."""
     try:
         return int(float(v or 0))
     except (TypeError, ValueError):
         return 0
+
+
+def _effective_unit_price(product, qty):
+    """Return the unit price for a product at a given quantity.
+
+    Wholesale applies when the product has a wholesale_price (> 0), the
+    wholesale_moq is > 0, and the quantity reaches the MOQ. Otherwise the
+    regular selling price is used.
+    """
+    qty = _as_int(qty)
+    wholesale_price = _as_float(getattr(product, "wholesale_price", 0))
+    wholesale_moq = _as_int(getattr(product, "wholesale_moq", 0))
+    if wholesale_price and wholesale_price > 0 and wholesale_moq and qty >= wholesale_moq:
+        return wholesale_price
+    return _as_float(getattr(product, "price", 0))
 
 
 def _parse_json_arg(value, default=None):
@@ -143,6 +191,79 @@ def get_registration_config():
     }
 
 
+@frappe.whitelist(allow_guest=True)
+def get_storefront_config():
+    """Public storefront branding + offers + wholesale vendor info.
+
+    Everything the storefront needs to render dynamic brand details, the
+    favicon, the offers carousel, and the homepage wholesale-vendors section.
+    All image fields are resolved to public URLs (or left empty for fallback).
+    """
+    try:
+        settings = frappe.get_single("Vyapkart Settings").as_dict() or {}
+    except Exception:
+        settings = {}
+
+    def _file_url(value):
+        """Resolve an Attach value (file_url or file name) to a public URL."""
+        if not value:
+            return ""
+        value = str(value)
+        if value.startswith("http") or value.startswith("//"):
+            return value
+        if value.startswith("/"):
+            return value
+        return f"/files/{value}"
+
+    # Active offers, sorted by sort_order then creation.
+    offers = []
+    for o in (settings.get("storefront_offers") or []):
+        if not o.get("is_active", 0):
+            continue
+        offers.append(
+            {
+                "title": o.get("offer_title", ""),
+                "subtitle": o.get("offer_subtitle", ""),
+                "image": _file_url(o.get("offer_image", "")),
+                "link": o.get("offer_link", ""),
+                "discount_label": o.get("discount_label", ""),
+            }
+        )
+    offers.sort(key=lambda x: (int(x.get("sort_order") or 0), x.get("title", "")))
+
+    # Wholesale vendors: approved vendors with wholesale enabled, with logo.
+    vendor_fields = ["name", "vendor_name", "business_name", "profile_image", "wholesale_enabled"]
+    wholesale_vendors = []
+    try:
+        vendors = frappe.get_all(
+            "Vyapcart Vendor",
+            filters={"status": "Active", "wholesale_enabled": 1},
+            fields=vendor_fields,
+            order_by="modified desc",
+            limit=20,
+        )
+        for v in vendors:
+            wholesale_vendors.append(
+                {
+                    "name": v.name,
+                    "vendor_name": v.vendor_name or v.business_name or v.name,
+                    "logo": _file_url(v.get("profile_image", "")),
+                }
+            )
+    except Exception:
+        wholesale_vendors = []
+
+    return {
+        "brand_name": settings.get("brand_name") or "Vyapkart",
+        "brand_tagline": settings.get("brand_tagline") or "",
+        "brand_logo": _file_url(settings.get("brand_logo", "")),
+        "brand_photo": _file_url(settings.get("brand_photo", "")),
+        "favicon": _file_url(settings.get("favicon", "")),
+        "offers": offers,
+        "wholesale_vendors": wholesale_vendors,
+    }
+
+
 # ---------------------------------------------------------------------------
 # Module 4: Product management + approval workflow
 # ---------------------------------------------------------------------------
@@ -250,6 +371,15 @@ def get_products(category=None, search=None, limit=50, offset=0, min_price=None,
     Filters: category, search, min_price, max_price, sort (price_asc|price_desc|rating_desc), vendor.
     """
     filters = {"status": "Approved"}
+    # HTTP passes limit/offset as strings; coerce to int for pagination math.
+    try:
+        limit = int(limit or 50)
+    except (TypeError, ValueError):
+        limit = 50
+    try:
+        offset = int(offset or 0)
+    except (TypeError, ValueError):
+        offset = 0
     if category:
         filters["category"] = category
     if search:
@@ -285,11 +415,16 @@ def get_products(category=None, search=None, limit=50, offset=0, min_price=None,
             "stock_qty",
             "sku",
             "status",
+            "wholesale_price",
+            "wholesale_moq",
         ],
         order_by=order_by,
         limit=limit,
         offset=offset,
     )
+    # Total matching count (for infinite-scroll pagination).
+    total = frappe.get_all("Vyapcart Product", filters=filters, fields=["name"], limit_page_length=0)
+    total_count = len(total)
     # Attach primary image + vendor display name (shop name) per product
     vendor_ids = {p.vendor for p in products if p.get("vendor")}
     vendor_names = {}
@@ -310,7 +445,231 @@ def get_products(category=None, search=None, limit=50, offset=0, min_price=None,
             img = frappe.db.get_value("Vyapcart Product Image", {"parent": p.name}, "image")
         p["image"] = img
         p["vendor_name"] = vendor_names.get(p.get("vendor"), p.get("vendor"))
-    return {"products": products}
+    return {
+        "products": products,
+        "total": total_count,
+        "has_more": (offset + len(products)) < total_count,
+    }
+
+
+@frappe.whitelist(allow_guest=True)
+def get_wholesale_products(category=None, search=None, limit=50, offset=0):
+    """Public wholesale (B2B) listing: APPROVED products with a wholesale price.
+
+    Mirrors the IndiaMART seller-card layout — each product carries its vendor's
+    display name, location, and years of business so the storefront wholesale
+    tab can render "Best Price / WhatsApp / Call Now" style cards.
+    """
+    try:
+        limit = int(limit or 50)
+    except (TypeError, ValueError):
+        limit = 50
+    try:
+        offset = int(offset or 0)
+    except (TypeError, ValueError):
+        offset = 0
+
+    filters = {"status": "Approved", "wholesale_price": [">", 0]}
+    if category:
+        filters["category"] = category
+    if search:
+        filters["product_name"] = ["like", f"%{search}%"]
+
+    products = frappe.get_all(
+        "Vyapcart Product",
+        filters=filters,
+        fields=["name", "product_name", "vendor", "category", "price", "mrp", "stock_qty", "sku", "wholesale_price", "wholesale_moq"],
+        order_by="modified desc",
+        limit=limit,
+        offset=offset,
+    )
+    total = frappe.get_all("Vyapcart Product", filters=filters, fields=["name"], limit_page_length=0)
+    total_count = len(total)
+
+    vendor_ids = {p.vendor for p in products if p.get("vendor")}
+    vendor_info = {}
+    if vendor_ids:
+        rows = frappe.db.get_all(
+            "Vyapcart Vendor",
+            filters={"name": ["in", list(vendor_ids)]},
+            fields=["name", "vendor_name", "business_name", "phone", "city", "state", "creation"],
+        )
+        for r in rows:
+            years = 0
+            if r.get("creation"):
+                years = max(0, (frappe.utils.flt(frappe.utils.nowdate()[:4]) - frappe.utils.flt(str(r.creation)[:4])))
+            vendor_info[r.name] = {
+                "vendor_name": r.vendor_name or r.business_name or r.name,
+                "phone": r.phone or "",
+                "location": ", ".join(x for x in [r.get("city"), r.get("state")] if x),
+                "years": years,
+            }
+
+    result = []
+    for p in products:
+        img = frappe.db.get_value("Vyapcart Product Image", {"parent": p.name, "is_primary": 1}, "image")
+        if not img:
+            img = frappe.db.get_value("Vyapcart Product Image", {"parent": p.name}, "image")
+        v = vendor_info.get(p.get("vendor"), {})
+        result.append(
+            {
+                "name": p.name,
+                "product_name": p.product_name,
+                "category": p.category,
+                "price": p.price,
+                "mrp": p.mrp,
+                "wholesale_price": p.wholesale_price,
+                "wholesale_moq": p.wholesale_moq or 0,
+                "stock_qty": p.stock_qty,
+                "sku": p.sku,
+                "image": img,
+                "vendor": p.vendor,
+                "vendor_name": v.get("vendor_name", p.vendor),
+                "vendor_phone": v.get("phone", ""),
+                "vendor_location": v.get("location", ""),
+                "vendor_years": v.get("years", 0),
+            }
+        )
+    return {"products": result, "total": total_count, "has_more": (offset + len(result)) < total_count}
+
+
+@frappe.whitelist(allow_guest=True)
+def submit_wholesale_enquiry(**kwargs):
+    """IndiaMART-style 'Get Best Price' requirement form submission.
+
+    Payload: product, quantity, unit, customer_name, mobile, email, city,
+    message. Creates a Vyapkart Wholesale Enquiry so vendors can follow up.
+    """
+    product = kwargs.get("product")
+    quantity = kwargs.get("quantity")
+    customer_name = kwargs.get("customer_name")
+    mobile = kwargs.get("mobile")
+
+    if not product:
+        frappe.throw(_("Product is required."), frappe.ValidationError)
+    if not quantity:
+        frappe.throw(_("Quantity required is required."), frappe.ValidationError)
+    if not customer_name:
+        frappe.throw(_("Your name is required."), frappe.ValidationError)
+    if not mobile:
+        frappe.throw(_("Mobile number is required."), frappe.ValidationError)
+
+    # Validate the product exists and snapshot its display fields.
+    prod = frappe.db.get_value(
+        "Vyapcart Product",
+        product,
+        ["name", "product_name", "vendor"],
+        as_dict=True,
+    )
+    if not prod:
+        frappe.throw(_("Product not found."), frappe.ValidationError)
+
+    enquiry = frappe.new_doc("Vyapkart Wholesale Enquiry")
+    enquiry.product = prod.name
+    enquiry.product_name = prod.product_name
+    enquiry.vendor = prod.vendor
+    # Link to the logged-in store customer (if any) so they can view "My Enquiries".
+    user = frappe.session.user
+    if user and user != "Guest":
+        enquiry.customer = frappe.db.get_value("Vyapcart Store Customer", {"user": user}) or None
+    enquiry.quantity = _as_float(quantity)
+    enquiry.unit = kwargs.get("unit") or "Pieces"
+    enquiry.customer_name = customer_name
+    enquiry.mobile = str(mobile)
+    enquiry.email = kwargs.get("email") or ""
+    enquiry.city = kwargs.get("city") or ""
+    enquiry.message = kwargs.get("message") or ""
+    enquiry.status = "New"
+    enquiry.flags.ignore_permissions = True
+    enquiry.insert()
+
+    # Notify the vendor so they can follow up with the best price.
+    _notify_vendor_enquiry(enquiry, prod)
+
+    return {"enquiry": enquiry.name, "message": "Your requirement has been submitted."}
+
+
+def _notify_vendor_enquiry(enquiry, prod):
+    """Notify the vendor about a new wholesale enquiry (best-price lead).
+
+    Tries email first; if no outgoing Email Account is configured, falls back
+    to a Notification Log so the vendor sees the lead in their desk.
+    """
+    vendor = enquiry.vendor
+    if not vendor:
+        return
+    try:
+        vendor_doc = frappe.get_doc("Vyapcart Vendor", vendor)
+        email = vendor_doc.email or vendor_doc.user or ""
+        subject = f"New best-price enquiry: {enquiry.product_name}"
+        message = (
+            f"<p>Hi {vendor_doc.vendor_name or vendor},</p>"
+            f"<p>You have a new <b>Get Best Price</b> enquiry for "
+            f"<b>{enquiry.product_name}</b> (Enquiry #{enquiry.name}):</p>"
+            f"<ul>"
+            f"<li><b>Quantity required:</b> {enquiry.quantity} {enquiry.unit}</li>"
+            f"<li><b>Buyer:</b> {enquiry.customer_name}</li>"
+            f"<li><b>Mobile:</b> {enquiry.mobile}</li>"
+            + (f"<li><b>Email:</b> {enquiry.email}</li>" if enquiry.email else "")
+            + (f"<li><b>City:</b> {enquiry.city}</li>" if enquiry.city else "")
+            + (f"<li><b>Message:</b> {enquiry.message}</li>" if enquiry.message else "")
+            + "</ul>"
+            f"<p>Please share your best price with the buyer at your earliest.</p>"
+        )
+        try:
+            frappe.sendmail(
+                recipients=[email],
+                subject=subject,
+                message=message,
+                reference_doctype="Vyapkart Wholesale Enquiry",
+                reference_name=enquiry.name,
+            )
+        except Exception:
+            # No outgoing Email Account configured — fall back to desk notification.
+            vendor_user = vendor_doc.user or None
+            if vendor_user:
+                try:
+                    nl = frappe.new_doc("Notification Log")
+                    nl.type = "Alert"
+                    nl.subject = subject
+                    nl.for_user = vendor_user
+                    nl.document_type = "Vyapkart Wholesale Enquiry"
+                    nl.document_name = enquiry.name
+                    nl.insert(ignore_permissions=True)
+                except Exception:
+                    pass
+    except Exception as e:
+        # Never block the enquiry on a notification failure.
+        frappe.log_error(f"Vendor enquiry notification failed: {e}", "Wholesale Enquiry")
+        pass
+
+
+@frappe.whitelist(allow_guest=True)
+def get_my_wholesale_enquiries():
+    """Return the current buyer's submitted wholesale enquiries (IndiaMART best-price form)."""
+    user = frappe.session.user
+    if not user or user == "Guest":
+        return []
+    customer = frappe.db.get_value("Vyapcart Store Customer", {"user": user})
+    if not customer:
+        return []
+    enquiries = frappe.get_all(
+        "Vyapkart Wholesale Enquiry",
+        filters={"customer": customer},
+        fields=["name", "product", "product_name", "quantity", "unit", "customer_name", "mobile",
+                "city", "message", "status", "creation", "vendor"],
+        order_by="creation desc",
+        limit_page_length=50,
+    )
+    # Resolve vendor name + product image for each.
+    for e in enquiries:
+        e["vendor_name"] = frappe.db.get_value("Vyapcart Vendor", e.get("vendor"), "vendor_name") or e.get("vendor")
+        img = frappe.db.get_value("Vyapcart Product Image", {"parent": e.get("product"), "is_primary": 1}, "image")
+        if not img:
+            img = frappe.db.get_value("Vyapcart Product Image", {"parent": e.get("product")}, "image")
+        e["product_image"] = img
+        e["creation"] = frappe.utils.format_datetime(e.get("creation"))
+    return enquiries
 
 
 @frappe.whitelist(allow_guest=True)
@@ -331,6 +690,8 @@ def get_product(product):
         "description": doc.description,
         "mrp": doc.mrp,
         "price": doc.price,
+        "wholesale_price": doc.get("wholesale_price") or 0,
+        "wholesale_moq": doc.get("wholesale_moq") or 0,
         "stock_qty": doc.stock_qty,
         "sku": doc.sku,
         "attributes": [{"attr_name": a.attr_name, "attr_value": a.attr_value} for a in doc.attributes],
@@ -343,11 +704,11 @@ def get_product(product):
 
 @frappe.whitelist(allow_guest=True)
 def get_vendor(vendor):
-    """Public storefront: get a vendor's public store info (name, product count, categories)."""
+    """Public storefront: get a vendor's public store info (name, rating, product count, categories)."""
     v = frappe.db.get_value(
         "Vyapcart Vendor",
         vendor,
-        ["vendor_name", "business_name", "name"],
+        ["vendor_name", "business_name", "name", "profile_image", "rating_avg", "rating_count"],
         as_dict=True,
     )
     if not v:
@@ -365,10 +726,98 @@ def get_vendor(vendor):
             "name": v.name,
             "vendor_name": v.vendor_name or v.business_name or v.name,
             "business_name": v.business_name,
+            "profile_image": v.profile_image,
+            "rating": v.rating_avg,
+            "rating_count": v.rating_count,
             "product_count": product_count,
             "categories": categories,
         }
     }
+
+
+@frappe.whitelist()
+def get_vendor_profile():
+    """Return the current vendor's own profile (own only)."""
+    user = frappe.session.user
+    if user == "Guest":
+        return {"profile": None}
+    vendor = frappe.db.get_value("Vyapcart Vendor", {"user": user}, "name")
+    if not vendor:
+        return {"profile": None}
+    v = frappe.db.get_value(
+        "Vyapcart Vendor",
+        vendor,
+        ["name", "vendor_name", "business_name", "email", "phone", "profile_image",
+         "business_address", "city", "state", "pincode", "description", "rating_avg", "rating_count"],
+        as_dict=True,
+    )
+    return {"profile": v}
+
+
+@frappe.whitelist()
+def update_vendor_profile(vendor_name=None, business_name=None, email=None, phone=None,
+                          business_address=None, city=None, state=None, pincode=None,
+                          description=None, profile_image=None):
+    """Update the current vendor's own profile. profile_image is a URL (from upload_vendor_image)."""
+    user = frappe.session.user
+    if user == "Guest":
+        frappe.throw(_("Please log in."), frappe.PermissionError)
+    vendor = frappe.db.get_value("Vyapcart Vendor", {"user": user}, "name")
+    if not vendor:
+        frappe.throw(_("No vendor account linked to this user."), frappe.PermissionError)
+    doc = frappe.get_doc("Vyapcart Vendor", vendor)
+    if vendor_name is not None:
+        doc.vendor_name = vendor_name
+    if business_name is not None:
+        doc.business_name = business_name
+    if email is not None:
+        doc.email = email
+    if phone is not None:
+        doc.phone = phone
+    if business_address is not None:
+        doc.business_address = business_address
+    if city is not None:
+        doc.city = city
+    if state is not None:
+        doc.state = state
+    if pincode is not None:
+        doc.pincode = pincode
+    if description is not None:
+        doc.description = description
+    if profile_image is not None:
+        doc.profile_image = profile_image
+    doc.save(ignore_permissions=True)
+    # Mirror to the linked User's user_image so the desk shows it.
+    if profile_image:
+        frappe.db.set_value("User", user, "user_image", profile_image)
+    frappe.db.commit()
+    return {"profile": doc.as_dict()}
+
+
+@frappe.whitelist()
+def upload_vendor_image(filedata=None, file_url=None):
+    """Upload the current vendor's profile image via the storage service.
+
+    Accepts base64 `filedata` or an existing `file_url`. Returns the public URL.
+    Uses the storage-agnostic upload_image() (local Frappe files by default;
+    switchable to S3/GCS/Azure/Cloudinary via Vyapkart Settings → Storage Backend).
+    """
+    user = frappe.session.user
+    if user == "Guest":
+        frappe.throw(_("Please log in."), frappe.PermissionError)
+    vendor = frappe.db.get_value("Vyapcart Vendor", {"user": user}, "name")
+    if not vendor:
+        frappe.throw(_("No vendor account linked to this user."), frappe.PermissionError)
+    from vyapcart.storage_service import get_file_bytes_from_upload, upload_image
+
+    file_bytes, filename, content_type = get_file_bytes_from_upload(filedata, file_url)
+    # Attach the File record to the Vendor doc so Frappe's unattached-file
+    # cleanup never deletes the profile photo.
+    url = upload_image(file_bytes, filename, content_type, subfolder="vendor_image", dt="Vyapcart Vendor", dn=vendor)
+    frappe.db.set_value("Vyapcart Vendor", vendor, "profile_image", url)
+    frappe.db.set_value("User", user, "user_image", url)
+    frappe.db.commit()
+    return {"ok": True, "profile_image": url}
 
 
 # ---------------------------------------------------------------------------
@@ -428,6 +877,23 @@ def register_customer(**kwargs):
 def logout():
     frappe.local.login_manager.logout()
     return {"message": "Logged out"}
+
+
+@frappe.whitelist(allow_guest=True)
+def get_csrf_token():
+    """Return the session's CSRF token (generating it if absent).
+
+    The storefront reads the CSRF token from a *cookie*, but Frappe never sets
+    a `csrf_token` cookie — it only embeds the token in the desk page's
+    `<script>` (`frappe.csrf_token = ...`). So a SPA storefront can never send
+    a valid `X-Frappe-CSRF-Token` header on POSTs, and once the session HAS a
+    token (generated by any desk-page visit), every storefront POST without
+    the header fails with `CSRFTokenError` -> HTTP 400 "Invalid Request".
+    This method lets the storefront fetch the token and send it back.
+    """
+    from frappe.sessions import get_csrf_token as _get
+
+    return {"csrf_token": _get()}
 
 
 @frappe.whitelist(allow_guest=True)
@@ -510,6 +976,8 @@ def place_order(**kwargs):
 
     return {
         "order": order.name,
+        "order_uuid": order.get("order_uuid"),
+        "public_order_number": order.get("public_order_number"),
         "status": order.status,
         "grand_total": order.grand_total,
         "payment_method": order.payment_method,
@@ -624,18 +1092,34 @@ def _create_marketplace_order(user, kwargs):
     # Add items to the parent order
     for vendor, vitems in vendor_items.items():
         for v in vitems:
+            qty = _as_int(v["qty"])
+            rate = _effective_unit_price(v["product"], qty)
             order.append(
                 "items",
                 {
                     "product": v["product"].name,
                     "item_name": v["product"].product_name,
                     "vendor": vendor,
-                    "qty": _as_int(v["qty"]),
-                    "rate": _as_float(v["product"].price),
+                    "qty": qty,
+                    "rate": rate,
                 },
             )
 
     order.status = "Pending"
+    order.fulfillment_status = "Placed"
+    # Allocate the two order identifiers: internal UUID + public order number.
+    # Done inside the same transaction as the save, under a row lock, so
+    # concurrent order creation cannot produce duplicate serials.
+    if not order.public_order_number:
+        from vyapcart.order_number_service import allocate_order_identifiers
+
+        addr = order.shipping_address[0] if order.shipping_address else None
+        ids = allocate_order_identifiers(
+            state=(addr.get("state") if addr else None),
+            pincode=(addr.get("pincode") if addr else None),
+        )
+        order.order_uuid = ids["order_uuid"]
+        order.public_order_number = ids["public_order_number"]
     order.flags.ignore_permissions = True
     order.save()
 
@@ -649,14 +1133,16 @@ def _create_marketplace_order(user, kwargs):
         vo.customer_email = order.customer_email
         vo.status = "Pending"
         for v in vitems:
+            qty = _as_int(v["qty"])
+            rate = _effective_unit_price(v["product"], qty)
             vo.append(
                 "items",
                 {
                     "product": v["product"].name,
                     "item_name": v["product"].product_name,
                     "erpnext_item": v["product"].erpnext_item,
-                    "qty": v["qty"],
-                    "rate": v["product"].price,
+                    "qty": qty,
+                    "rate": rate,
                 },
             )
         vo.flags.ignore_permissions = True
@@ -768,6 +1254,21 @@ def get_my_vendor_orders():
         fields=["name", "parent_order", "status", "subtotal", "commission_amount", "net_amount", "erpnext_sales_order"],
         order_by="modified desc",
     )
+    # Expose the parent order's public order number + UUID to vendors.
+    parent_names = {o.parent_order for o in orders if o.parent_order}
+    pub = {}
+    if parent_names:
+        rows = frappe.get_all(
+            "Vyapcart Marketplace Order",
+            filters={"name": ["in", list(parent_names)]},
+            fields=["name", "public_order_number", "order_uuid"],
+        )
+        pub = {r.name: r for r in rows}
+    for o in orders:
+        p = pub.get(o.parent_order)
+        if p:
+            o.public_order_number = p.public_order_number
+            o.order_uuid = p.order_uuid
     return {"orders": orders}
 
 
@@ -780,7 +1281,7 @@ def get_my_orders():
     orders = frappe.get_all(
         "Vyapcart Marketplace Order",
         filters={"customer": customer},
-        fields=["name", "status", "payment_status", "grand_total", "creation"],
+        fields=["name", "order_uuid", "public_order_number", "status", "fulfillment_status", "payment_status", "grand_total", "creation"],
         order_by="creation desc",
     )
     return {"orders": orders}
@@ -839,10 +1340,15 @@ def get_order(order):
         vo_names = {r.name: (r.vendor_name or r.business_name or r.name) for r in vrows}
     for vo in vendor_orders:
         vo["vendor_name"] = vo_names.get(vo.vendor, vo.vendor)
+    # Logistics tracking: pull the shipment + status timeline from vyapship.
+    tracking = _fetch_shipment_tracking(doc.name)
     return {
         "order": {
             "name": doc.name,
+            "order_uuid": doc.get("order_uuid"),
+            "public_order_number": doc.get("public_order_number"),
             "status": doc.status,
+            "fulfillment_status": doc.fulfillment_status,
             "payment_method": doc.payment_method,
             "payment_status": doc.payment_status,
             "subtotal": doc.subtotal,
@@ -854,7 +1360,56 @@ def get_order(order):
         },
         "items": items,
         "vendor_orders": vendor_orders,
+        "logistics": tracking,
     }
+
+
+def _fetch_shipment_tracking(order_name):
+    """Fetch the shipment + status timeline for an order from vyapship.
+
+    Returns a dict with logistics_status/provider/tracking_number and the
+    shipment status log (status, timestamp, location, note). Safe no-op if
+    vyapship is unreachable or the order was never sent to logistics.
+    """
+    result = {
+        "logistics_status": None,
+        "fulfillment_status": None,
+        "logistics_provider": None,
+        "tracking_number": None,
+        "shipment": None,
+        "status_log": [],
+    }
+    try:
+        import json as _json
+        import requests as _requests
+
+        base = _vyapship_base()
+        token = _vyapship_token()
+        # The order's own fulfillment pipeline is authoritative for the storefront.
+        result["fulfillment_status"] = frappe.db.get_value(
+            "Vyapcart Marketplace Order", order_name, "fulfillment_status"
+        )
+        resp = _requests.get(
+            "{0}/api/method/vyapship.api.get_shipment".format(base),
+            params={"marketplace_order": order_name},
+            headers={"X-Internal-Token": token},
+            timeout=8,
+        )
+        if resp.status_code != 200:
+            return result
+        payload = resp.json()
+        data = payload.get("message") or payload
+        if not isinstance(data, dict):
+            return result
+        result["logistics_status"] = data.get("shipment_status")
+        result["logistics_provider"] = data.get("provider_name") or data.get("provider")
+        result["tracking_number"] = data.get("tracking_number")
+        result["shipment"] = data.get("shipment")
+        result["status_log"] = data.get("status_log") or []
+    except Exception:
+        # Never break the order detail page because logistics is down.
+        pass
+    return result
 
 
 @frappe.whitelist()
@@ -880,6 +1435,34 @@ def get_customer_profile():
             "user": user,
         }
     return {"profile": profile}
+
+
+@frappe.whitelist()
+def upload_customer_image(filedata=None, file_url=None):
+    """Upload the current customer's profile image via the storage service.
+
+    Accepts base64 `filedata` or an existing `file_url`. Returns the public URL.
+    Routes through the storage-agnostic upload_image() with the customer_image
+    subfolder, so it honors the configured backend (Cloudinary etc.) and attaches
+    the File record to the customer so cleanup never deletes it.
+    """
+    user = frappe.session.user
+    if user == "Guest":
+        frappe.throw(_("Please log in."), frappe.PermissionError)
+    cust = frappe.db.get_value("Vyapcart Store Customer", {"user": user}, "name")
+    if not cust:
+        frappe.throw(_("No customer account linked to this user."), frappe.PermissionError)
+    from vyapcart.storage_service import get_file_bytes_from_upload, upload_image
+
+    file_bytes, filename, content_type = get_file_bytes_from_upload(filedata, file_url)
+    url = upload_image(
+        file_bytes, filename, content_type, subfolder="customer_image",
+        dt="Vyapcart Store Customer", dn=cust,
+    )
+    frappe.db.set_value("Vyapcart Store Customer", cust, "profile_image", url)
+    frappe.db.set_value("User", user, "user_image", url)
+    frappe.db.commit()
+    return {"ok": True, "profile_image": url}
 
 
 @frappe.whitelist()
@@ -913,6 +1496,10 @@ def update_customer_profile(full_name=None, email=None, phone=None, profile_imag
     if profile_image is not None:
         doc.profile_image = profile_image
     doc.save(ignore_permissions=True)
+    # Attach the File record to the customer so Frappe's unattached-file
+    # cleanup never deletes the profile photo.
+    if profile_image:
+        _attach_file_to_doc(profile_image, "Vyapcart Store Customer", cust, fieldname="profile_image")
     # Also update the linked User's first_name/user_image so the desk shows it.
     if full_name:
         frappe.db.set_value("User", user, "first_name", full_name)
@@ -2109,6 +2696,109 @@ def get_product_reviews(product, limit=10, offset=0):
 
 
 @frappe.whitelist()
+def rate_vendor(vendor, rating, review=None, order=None):
+    """Rate a vendor (1-5 stars) from an order that included their product."""
+    cust = _get_current_customer_name()
+    if not cust:
+        frappe.throw(_("Please log in to rate a seller."), frappe.PermissionError)
+    if not frappe.db.exists("Vyapcart Vendor", vendor):
+        frappe.throw(_("Vendor not found."))
+    # Ensure the customer actually ordered this vendor's product.
+    ordered = frappe.db.exists(
+        "Vyapcart Marketplace Order Item",
+        {
+            "vendor": vendor,
+            "parent": ("in", _customer_order_names(cust)),
+        },
+    )
+    if not ordered:
+        frappe.throw(_("You can only rate sellers you have ordered from."), frappe.PermissionError)
+    try:
+        rating = int(rating)
+    except (TypeError, ValueError):
+        frappe.throw(_("Invalid rating."))
+    if rating < 1 or rating > 5:
+        frappe.throw(_("Rating must be between 1 and 5."))
+    existing = frappe.db.get_value(
+        "Vyapcart Vendor Rating", {"customer": cust, "vendor": vendor}, "name"
+    )
+    if existing:
+        doc = frappe.get_doc("Vyapcart Vendor Rating", existing)
+        doc.rating = str(rating)
+        doc.review = review or ""
+        doc.save()
+    else:
+        doc = frappe.get_doc(
+            {
+                "doctype": "Vyapcart Vendor Rating",
+                "customer": cust,
+                "vendor": vendor,
+                "order": order,
+                "rating": str(rating),
+                "review": review or "",
+            }
+        )
+        doc.insert()
+    frappe.db.commit()
+    return {"success": True, "rating": rating}
+
+
+@frappe.whitelist()
+def get_my_vendor_rating(vendor):
+    """The current customer's own rating for a vendor (or None)."""
+    cust = _get_current_customer_name()
+    if not cust:
+        return {"rating": None}
+    row = frappe.db.get_value(
+        "Vyapcart Vendor Rating",
+        {"customer": cust, "vendor": vendor},
+        ["rating", "review", "creation"],
+        as_dict=True,
+    )
+    if row and row["rating"] is not None:
+        row["rating"] = int(row["rating"])
+    return {"rating": row}
+
+
+@frappe.whitelist(allow_guest=True)
+def get_vendor_rating_summary(vendor):
+    """Public: aggregate rating summary for a vendor (avg, count, breakdown)."""
+    rows = frappe.db.get_all(
+        "Vyapcart Vendor Rating", filters={"vendor": vendor}, fields=["rating"]
+    )
+    total = sum(int(r["rating"]) for r in rows)
+    count = len(rows)
+    avg = round(total / count, 1) if count else 0.0
+    return {"avg": avg, "count": count, "ratings": rows}
+
+
+@frappe.whitelist(allow_guest=True)
+def get_vendor_reviews(vendor, limit=10, offset=0):
+    """Public: paginated list of reviews for a vendor (reviewer, rating, text, date)."""
+    try:
+        limit = int(limit) or 10
+        offset = int(offset) or 0
+    except (TypeError, ValueError):
+        limit, offset = 10, 0
+    rows = frappe.db.get_all(
+        "Vyapcart Vendor Rating",
+        filters={"vendor": vendor},
+        fields=["name", "customer", "rating", "review", "creation"],
+        order_by="creation desc",
+        limit=limit,
+        offset=offset,
+    )
+    for r in rows:
+        r["reviewer"] = frappe.db.get_value(
+            "Vyapcart Store Customer", r["customer"], "customer_name"
+        ) or r["customer"]
+        r["rating"] = int(r["rating"])
+        r["date"] = frappe.utils.format_date(r["creation"], "d MMM, yyyy")
+    total = frappe.db.count("Vyapcart Vendor Rating", {"vendor": vendor})
+    return {"reviews": rows, "total": total, "limit": limit, "offset": offset}
+
+
+@frappe.whitelist()
 def create_return_request(order, request_type, reason, items):
     """Create a Return/Replace request for an order. Only own orders, only delivered items."""
     cust = _get_current_customer_name()
@@ -2385,6 +3075,7 @@ def accept_order_for_logistics(order=None, provider=None):
         order_doc.name,
         {
             "logistics_status": "Received",
+            "fulfillment_status": "Confirmed",
             "logistics_provider": result.get("provider_name")
             or result.get("provider")
             or provider,
@@ -2441,9 +3132,85 @@ def receive_logistics_webhook():
     if provider_name:
         update_fields["logistics_provider"] = provider_name
 
+    # Map terminal logistics statuses onto the order's main status so the
+    # admin dashboard reflects delivery/cancellation without manual work.
+    status_map = {
+        "Delivered": "Completed",
+        "Failed": "Cancelled",
+        "Cancelled": "Cancelled",
+    }
+    if status in status_map:
+        update_fields["status"] = status_map[status]
+
+    # Propagate the granular fulfillment pipeline onto the order. This is the
+    # field the storefront shows (Placed → Confirmed → … → Delivered).
+    fulfillment_map = {
+        "Received": "Confirmed",
+        "Accepted": "Accepted",
+        "Picked Up": "Picked Up",
+        "In Transit": "In Transit",
+        "Out for Delivery": "Out for Delivery",
+        "Delivered": "Delivered",
+        "Failed": "Cancelled",
+        "Cancelled": "Cancelled",
+    }
+    if status in fulfillment_map:
+        update_fields["fulfillment_status"] = fulfillment_map[status]
+
     frappe.db.set_value(
         "Vyapcart Marketplace Order", marketplace_order, update_fields
     )
+
+    # When the logistics chain delivers (or cancels/fails) the parcel, propagate
+    # the terminal state to every vendor order so the storefront's "Vendor
+    # Fulfillment" section does not get stuck at Processing/Shipped while the
+    # parent order shows Delivered. Delivered posts earnings; Failed/Cancelled
+    # cancels the vendor order.
+    terminal_vendor_status = None
+    if status == "Delivered":
+        terminal_vendor_status = "Delivered"
+    elif status in ("Failed", "Cancelled"):
+        terminal_vendor_status = "Cancelled"
+    if terminal_vendor_status:
+        try:
+            vorder_names = frappe.get_all(
+                "Vyapcart Vendor Order",
+                filters={"parent_order": marketplace_order},
+                pluck="name",
+            )
+            for voname in vorder_names:
+                vdoc = frappe.get_doc("Vyapcart Vendor Order", voname)
+                # Skip vendor orders already in a terminal state.
+                if vdoc.status in ("Completed", "Rejected", "Cancelled", "Delivered"):
+                    continue
+                vdoc.flags.ignore_permissions = True
+                # Force the terminal status: skip parent re-derivation and the
+                # stage-transition guard (a Delivered vendor order would set the
+                # parent to "Partially Fulfilled"; the webhook already set it).
+                vdoc.flags.force_terminal_status = True
+                if terminal_vendor_status == "Delivered":
+                    vdoc.status = "Delivered"
+                    vdoc.save()
+                    vdoc._post_earnings()
+                    try:
+                        from vyapcart.accounting import post_commission_accounting
+                        post_commission_accounting(vdoc)
+                    except Exception:
+                        pass
+                else:
+                    vdoc.status = "Cancelled"
+                    vdoc.save()
+            # Restore the parent's terminal status (vendor-order saves above may
+            # have re-derived it downward).
+            frappe.db.set_value(
+                "Vyapcart Marketplace Order", marketplace_order, update_fields
+            )
+        except Exception:
+            frappe.log_error(
+                frappe.get_traceback(),
+                f"Vendor order propagation failed for {marketplace_order}",
+            )
+
     frappe.db.commit()
 
     frappe.response["message"] = "OK"
@@ -2458,6 +3225,8 @@ def get_order_logistics(order=None):
     order_doc = frappe.get_doc("Vyapcart Marketplace Order", order)
     return {
         "order": order_doc.name,
+        "order_uuid": order_doc.get("order_uuid"),
+        "public_order_number": order_doc.get("public_order_number"),
         "logistics_status": order_doc.get("logistics_status") or "Not Sent to Logistics",
         "logistics_provider": order_doc.get("logistics_provider"),
         "tracking_number": order_doc.get("tracking_number"),
@@ -2475,6 +3244,8 @@ def list_orders_with_logistics(status=None, limit=100):
         filters=filters,
         fields=[
             "name",
+            "order_uuid",
+            "public_order_number",
             "customer_name",
             "grand_total",
             "payment_status",

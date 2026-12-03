@@ -13,8 +13,11 @@
   "customer_phone",
   "column_break_customer",
   "status",
+  "fulfillment_status",
   "payment_method",
   "payment_status",
+  "order_uuid",
+  "public_order_number",
   "razorpay_order_id",
   "razorpay_payment_id",
   "shipping_address",
@@ -73,6 +76,15 @@
    "read_only": 1
   },
   {
+   "default": "Placed",
+   "fieldname": "fulfillment_status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Fulfillment Status",
+   "options": "Placed\nConfirmed\nAccepted\nPicked Up\nIn Transit\nOut for Delivery\nDelivered\nCancelled",
+   "read_only": 1
+  },
+  {
    "default": "COD",
    "fieldname": "payment_method",
    "fieldtype": "Select",
@@ -87,6 +99,20 @@
    "in_list_view": 1,
    "label": "Payment Status",
    "options": "Pending\nUnpaid\nPaid\nRefunded\nFailed"
+  },
+  {
+   "fieldname": "order_uuid",
+   "fieldtype": "Data",
+   "label": "Internal Order UUID",
+   "read_only": 1
+  },
+  {
+   "fieldname": "public_order_number",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Public Order Number",
+   "read_only": 1,
+   "unique": 1
   },
   {
    "fieldname": "razorpay_order_id",

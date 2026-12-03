@@ -81,7 +81,7 @@ class VyapcartMarketplaceOrder(Document):
             return
         if all(s in ("Completed", "Rejected", "Cancelled") for s in vendor_orders):
             self.status = "Completed"
-        elif any(s in ("Pending", "Accepted", "Processing", "Packed", "Shipped") for s in vendor_orders):
+        elif any(s in ("Pending", "Accepted", "Processing", "Packed", "Shipped", "Delivered") for s in vendor_orders):
             self.status = "Partially Fulfilled"
         elif all(s == "Completed" for s in vendor_orders):
             self.status = "Completed"

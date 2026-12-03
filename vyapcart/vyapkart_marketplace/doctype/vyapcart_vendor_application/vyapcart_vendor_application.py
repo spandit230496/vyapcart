@@ -297,6 +297,29 @@ class VyapcartVendorApplication(Document):
             frappe.log_error("Failed to create vendor approval notification")
 
 
+def _route_doc_attachment(attachment):
+    """Route a vendor-document attachment through the storage service.
+
+    The storefront uploads documents via /api/method/upload_file (raw, local).
+    When a cloud backend (Cloudinary etc.) is active, mirror the bytes there
+    under the vendor_document subfolder so documents persist and are served
+    from the CDN. Falls back to the original URL on any error (never breaks
+    the application submission).
+    """
+    if not attachment:
+        return attachment
+    try:
+        from vyapcart.storage_service import get_file_bytes_from_upload, upload_image
+
+        file_bytes, filename, content_type = get_file_bytes_from_upload(None, attachment)
+        return upload_image(
+            file_bytes, filename, content_type, subfolder="vendor_document",
+        )
+    except Exception:
+        frappe.log_error(frappe.get_traceback(), "vyapcart.route_vendor_document")
+        return attachment
+
+
 def submit_application(payload):
     """Create a vendor application from the public storefront.
 
@@ -356,7 +379,7 @@ def submit_application(payload):
             {
                 "document_type": row.get("document_type"),
                 "document_name": row.get("document_name"),
-                "attachment": row.get("attachment"),
+                "attachment": _route_doc_attachment(row.get("attachment")),
             }
             for row in (payload.get("supporting_documents") or [])
         ],

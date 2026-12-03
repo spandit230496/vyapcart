@@ -9,6 +9,8 @@ class VyapcartVendorOrder(Document):
         self._validate_status_transition()
 
     def on_update(self):
+        if self.flags.get("force_terminal_status"):
+            return
         self._update_parent_status()
 
     def _update_parent_status(self):
@@ -73,12 +75,17 @@ class VyapcartVendorOrder(Document):
         return float(default or 10.0)
 
     def _validate_status_transition(self):
+        # The logistics webhook force-sets terminal states (Delivered/Cancelled)
+        # regardless of the vendor order's current stage.
+        if self.flags.get("force_terminal_status"):
+            return
         allowed = {
             "Pending": ["Accepted", "Rejected", "Cancelled"],
             "Accepted": ["Processing", "Rejected"],
             "Processing": ["Packed", "Rejected"],
             "Packed": ["Shipped"],
-            "Shipped": ["Completed"],
+            "Shipped": ["Delivered", "Completed"],
+            "Delivered": ["Completed"],
             "Completed": [],
             "Rejected": [],
             "Cancelled": [],
@@ -125,6 +132,21 @@ class VyapcartVendorOrder(Document):
             self.append("fulfillment", shipment)
         self.status = "Shipped"
         self.save()
+        return {"status": self.status}
+
+    def mark_delivered(self):
+        """Logistics delivered the order — mark vendor order Delivered and post earnings."""
+        self._check_vendor()
+        self.status = "Delivered"
+        self.save()
+        self._post_earnings()
+        # Post the commission to ERPNext as a Journal Entry.
+        if not self.get("erpnext_journal_entry"):
+            try:
+                from vyapcart.accounting import post_commission_accounting
+                post_commission_accounting(self)
+            except Exception:
+                pass
         return {"status": self.status}
 
     def complete(self):
