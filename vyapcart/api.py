@@ -1645,6 +1645,36 @@ def get_order(order):
     }
 
 
+@frappe.whitelist()
+def get_order_by_payment(payment_id):
+    """Recovery helper: find the customer's order for a Razorpay payment id.
+
+    Used by the checkout after a lost/errored verify response — if the server
+    already created the order but the client never saw the success response, the
+    client can look it up here and redirect to the success page instead of
+    showing a scary "order not placed" error for an order that WAS placed.
+    """
+    customer = frappe.db.get_value("Vyapcart Store Customer", {"user": frappe.session.user}, "name")
+    if not customer:
+        return {"order": None}
+    tx = frappe.db.get_value(
+        "Vyapcart Payment Transaction",
+        {"razorpay_payment_id": payment_id, "payment_status": "Success"},
+        "marketplace_order",
+    )
+    if not tx:
+        return {"order": None}
+    order = frappe.db.get_value(
+        "Vyapcart Marketplace Order",
+        {"name": tx, "customer": customer},
+        ["name", "public_order_number", "grand_total", "payment_status"],
+        as_dict=True,
+    )
+    if not order:
+        return {"order": None}
+    return {"order": order.name, "public_order_number": order.public_order_number, "grand_total": order.grand_total, "payment_status": order.payment_status}
+
+
 def _fetch_shipment_tracking(order_name):
     """Fetch the shipment + status timeline for an order from vyapship.
 
@@ -2319,6 +2349,17 @@ def verify_razorpay_payment(order=None, razorpay_order_id=None, razorpay_payment
         record_payment,
     )
 
+    # IDEMPOTENT: if this payment was already recorded (e.g. client retried
+    # verify after a lost response), return the existing transaction instead of
+    # creating a duplicate ledger row.
+    existing_tx = frappe.db.get_value(
+        "Vyapcart Payment Transaction",
+        {"razorpay_payment_id": razorpay_payment_id},
+        "name",
+    )
+    if existing_tx:
+        return {"success": True, "transaction": existing_tx, "payment_id": razorpay_payment_id, "order": order_doc.name}
+
     tx_name = record_payment(
         order=order_doc.name,
         customer=cust,
@@ -2338,7 +2379,20 @@ def verify_razorpay_payment(order=None, razorpay_order_id=None, razorpay_payment
 
 
 def _create_order_after_payment(user, kwargs, razorpay_order_id):
-    """Create the marketplace order after a verified Razorpay payment (Online)."""
+    """Create the marketplace order after a verified Razorpay payment (Online).
+
+    IDEMPOTENT: if an order already exists for this `razorpay_order_id`, return
+    it instead of creating a duplicate. This prevents a double-order when the
+    client retries verify (e.g. the first response was lost on a slow network
+    after the server already committed the order).
+    """
+    existing = frappe.db.get_value(
+        "Vyapcart Marketplace Order",
+        {"razorpay_order_id": razorpay_order_id},
+        "name",
+    )
+    if existing:
+        return existing
     kwargs = dict(kwargs)
     kwargs["payment_method"] = "Online"
     order, customer, vendor_orders, items = _create_marketplace_order(user, kwargs)
