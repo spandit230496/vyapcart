@@ -55,6 +55,18 @@
   "favicon",
   "section_break_offers",
   "storefront_offers",
+  "section_break_home",
+  "show_home_banner",
+  "home_banner_title",
+  "home_banner_subtitle",
+  "home_banner_image",
+  "home_banner_link",
+  "section_break_perks",
+  "storefront_perks",
+  "section_break_app_banner",
+  "show_download_app_banner",
+  "download_app_text",
+  "download_app_link",
   "section_break_support",
   "support_email",
   "support_phone",
@@ -370,6 +382,79 @@
    "label": "Storefront Offers",
    "options": "Vyapkart Storefront Offer",
    "description": "Banners shown in the storefront offers carousel."
+  },
+  {
+   "fieldname": "section_break_home",
+   "fieldtype": "Section Break",
+   "label": "Home Page Banner"
+  },
+  {
+   "default": "0",
+   "fieldname": "show_home_banner",
+   "fieldtype": "Check",
+   "label": "Show Home Page Banner",
+   "description": "When ON, a promo banner is shown at the top of the storefront home page."
+  },
+  {
+   "fieldname": "home_banner_title",
+   "fieldtype": "Data",
+   "label": "Banner Title",
+   "description": "e.g. 'Electronics Fest'"
+  },
+  {
+   "fieldname": "home_banner_subtitle",
+   "fieldtype": "Data",
+   "label": "Banner Subtitle",
+   "description": "e.g. 'Items starting from ₹999'"
+  },
+  {
+   "fieldname": "home_banner_image",
+   "fieldtype": "Attach Image",
+   "label": "Banner Image",
+   "description": "Optional image. If empty, a gradient with the title/subtitle is shown."
+  },
+  {
+   "fieldname": "home_banner_link",
+   "fieldtype": "Data",
+   "label": "Banner Link",
+   "description": "Optional internal link the banner navigates to (e.g. /category/Electronics)."
+  },
+  {
+   "fieldname": "section_break_perks",
+   "fieldtype": "Section Break",
+   "label": "Service Perks"
+  },
+  {
+   "fieldname": "storefront_perks",
+   "fieldtype": "Table",
+   "label": "Service Perks",
+   "options": "Vyapkart Storefront Perk",
+   "description": "Benefit cards (Free Delivery, Cash on Delivery, Easy Returns, Lowest Prices) shown on the home page. Editable / re-orderable from the Desk."
+  },
+  {
+   "fieldname": "section_break_app_banner",
+   "fieldtype": "Section Break",
+   "label": "Download App Banner"
+  },
+  {
+   "default": "1",
+   "fieldname": "show_download_app_banner",
+   "fieldtype": "Check",
+   "label": "Show Download App Banner",
+   "description": "When ON, a 'Download the app' banner is shown at the very top of the storefront."
+  },
+  {
+   "default": "Get the app",
+   "fieldname": "download_app_text",
+   "fieldtype": "Data",
+   "label": "Banner Text",
+   "description": "e.g. 'Download the Vyapkart app'"
+  },
+  {
+   "fieldname": "download_app_link",
+   "fieldtype": "Data",
+   "label": "Banner Link",
+   "description": "Optional link the banner points to (e.g. Play Store URL or /download). Leave blank to hide the link."
   },
   {
    "fieldname": "section_break_support",

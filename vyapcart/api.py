@@ -266,6 +266,23 @@ def get_storefront_config():
         )
     faqs.sort(key=lambda x: int(x.get("sort_order") or 0))
 
+    # Active service perks (Free Delivery, COD, Easy Returns, Lowest Prices),
+    # sorted by sort_order. Rendered as home-page benefit cards.
+    perks = []
+    for p in (settings.get("storefront_perks") or []):
+        if not p.get("is_active", 0):
+            continue
+        perks.append(
+            {
+                "title": p.get("title", ""),
+                "subtitle": p.get("subtitle", ""),
+                "emoji": p.get("emoji", ""),
+                "icon_color": p.get("icon_color", "#7d58ba"),
+                "bg_color": p.get("bg_color", ""),
+            }
+        )
+    perks.sort(key=lambda x: int(x.get("sort_order") or 0))
+
     return {
         "brand_name": settings.get("brand_name") or "Vyapkart",
         "brand_tagline": settings.get("brand_tagline") or "",
@@ -274,6 +291,18 @@ def get_storefront_config():
         "favicon": _file_url(settings.get("favicon", "")),
         "offers": offers,
         "wholesale_vendors": wholesale_vendors,
+        # Home page banner
+        "show_home_banner": bool(settings.get("show_home_banner", 0)),
+        "home_banner_title": settings.get("home_banner_title") or "",
+        "home_banner_subtitle": settings.get("home_banner_subtitle") or "",
+        "home_banner_image": _file_url(settings.get("home_banner_image", "")),
+        "home_banner_link": settings.get("home_banner_link") or "",
+        # Service perks
+        "perks": perks,
+        # Download app banner (top)
+        "show_download_app_banner": bool(settings.get("show_download_app_banner", 0)),
+        "download_app_text": settings.get("download_app_text") or "",
+        "download_app_link": settings.get("download_app_link") or "",
         # Support / Help
         "support_email": settings.get("support_email") or "",
         "support_phone": settings.get("support_phone") or "",
