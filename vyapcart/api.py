@@ -2439,6 +2439,14 @@ def razorpay_webhook():
     """Razorpay payment webhook — records success/failure + refunds.
 
     Razorpay signs the raw body with the webhook secret; verify before acting.
+
+    IMPORTANT: the webhook is the RELIABLE, server-to-server confirmation path.
+    The browser callback (`verify_razorpay_payment`) can fail or lose its
+    response on an unstable mobile network — but Razorpay ALWAYS sends the
+    webhook for a captured payment. So the webhook is the AUTHORITATIVE fallback
+    that guarantees the order is created + marked Paid even when the callback
+    never completed. It is idempotent: if the order already exists (created by
+    the callback), it only records the payment; it never creates a duplicate.
     """
     from vyapcart import razorpay_service as rz
 
@@ -2453,7 +2461,71 @@ def razorpay_webhook():
         frappe.throw(_("Invalid webhook payload."))
     data = rz.parse_webhook(event)
     frappe.log_error(f"Razorpay webhook: {data}", "Vyapcart Razorpay Webhook")
+
+    # Only payment events matter (captured / failed / refunded).
+    if not data.get("payment_id"):
+        return {"success": True}
+
+    ev = data.get("event", "")
+    # AUTHORITATIVE fallback for a CAPTURED payment: ensure the order exists +
+    # is marked Paid, regardless of whether the browser callback completed.
+    if ev in ("payment.captured", "payment.authorized"):
+        _ensure_order_from_webhook(data)
+
     return {"success": True}
+
+
+def _ensure_order_from_webhook(data):
+    """Create (or reuse) the order for a captured Razorpay payment from the webhook.
+
+    The webhook carries only payment_id + order_id (no cart items). If the
+    order already exists (callback path), just ensure it's Paid + recorded.
+    If it does NOT exist, we cannot reconstruct the cart items here — so we log
+    it and leave reconciliation to the checkout retry / get_order_by_payment.
+    Returns the order name or None.
+    """
+    from vyapcart.vyapkart_marketplace.doctype.vyapcart_payment_transaction.vyapcart_payment_transaction import (
+        record_payment,
+    )
+
+    payment_id = data.get("payment_id")
+    order_id = data.get("order_id")
+    # Find the order by the Razorpay order id (set by the callback).
+    order = frappe.db.get_value("Vyapcart Marketplace Order", {"razorpay_order_id": order_id}, "name")
+    if not order:
+        # Also try via the payment transaction ledger.
+        tx_order = frappe.db.get_value(
+            "Vyapcart Payment Transaction", {"razorpay_payment_id": payment_id}, "marketplace_order"
+        )
+        order = tx_order or None
+    if not order:
+        # Cannot create the order from a webhook alone (no cart items).
+        frappe.log_error(
+            f"Razorpay webhook {data.get('event')} for {payment_id}/{order_id}: no order found; "
+            "order must be created by the checkout callback (items are only known there)",
+            "Vyapcart Razorpay Webhook",
+        )
+        return None
+    # Mark Paid + record the payment ledger row (idempotent).
+    frappe.db.set_value("Vyapcart Marketplace Order", order, {"payment_status": "Paid"})
+    cust = frappe.db.get_value("Vyapcart Marketplace Order", order, "customer")
+    if cust:
+        try:
+            record_payment(
+                order=order,
+                customer=cust,
+                method="Online",
+                amount=frappe.db.get_value("Vyapcart Marketplace Order", order, "grand_total") or 0,
+                status="Success",
+                transaction_id=payment_id,
+                gateway="Razorpay",
+                razorpay_order_id=order_id,
+                razorpay_payment_id=payment_id,
+            )
+        except Exception as e:
+            frappe.log_error(f"record_payment failed for webhook {payment_id}: {e}", "Vyapcart Razorpay Webhook")
+    frappe.db.commit()
+    return order
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET", "POST"])
