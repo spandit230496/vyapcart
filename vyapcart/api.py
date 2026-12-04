@@ -2266,7 +2266,7 @@ def verify_razorpay_payment(order=None, razorpay_order_id=None, razorpay_payment
     user = frappe.session.user
     if user == "Guest":
         frappe.throw(_("Please log in."), frappe.PermissionError)
-    frappe.log_error("Body",order)
+    frappe.log_error("Body", order)
     from vyapcart import razorpay_service as rz
 
     if not rz.verify_signature(razorpay_order_id, razorpay_payment_id, razorpay_signature):
@@ -2275,6 +2275,22 @@ def verify_razorpay_payment(order=None, razorpay_order_id=None, razorpay_payment
             "Vyapcart Razorpay",
         )
         frappe.throw(_("Payment verification failed."), frappe.PermissionError)
+
+    # The signature alone does NOT mean the money was captured. Authorized-but-
+    # not-captured and failed payments also produce a valid signature. Fetch the
+    # payment's live status from Razorpay and refuse to mark the order Paid
+    # unless it was actually captured.
+    pay_status = rz.get_payment_status(razorpay_payment_id)
+    if pay_status and pay_status.get("status") not in ("captured", "authorized", None):
+        # 'failed' (or any non-captured/authorized state) = money NOT taken.
+        frappe.log_error(
+            f"Razorpay payment {razorpay_payment_id} not captured (status={pay_status.get('status')}); refusing to mark order paid",
+            "Vyapcart Razorpay",
+        )
+        frappe.throw(
+            _("Your payment was not completed (status: {0}). Please try again.").format(pay_status.get("status")),
+            frappe.PermissionError,
+        )
 
     # If no marketplace order exists yet, create it now (payment already verified).
     if not order:
@@ -3150,6 +3166,12 @@ def create_return_request(order, request_type, reason, items):
     order_doc = frappe.get_doc("Vyapcart Marketplace Order", order)
     if order_doc.customer != cust:
         frappe.throw(_("You can only return items from your own orders."), frappe.PermissionError)
+    # Return / replace is only allowed after the order is delivered.
+    fs = order_doc.get("fulfillment_status") or order_doc.get("status")
+    if fs != "Delivered":
+        frappe.throw(
+            _("Return / replacement is available only after your order is delivered (current: {0}).").format(fs or "not delivered")
+        )
     # Build child rows from the request payload.
     try:
         req_items = _parse_json_arg(items) if isinstance(items, str) else items

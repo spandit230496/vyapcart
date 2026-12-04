@@ -99,6 +99,41 @@ def verify_signature(order_id, payment_id, signature):
     return hmac.compare_digest(expected, signature or "")
 
 
+def get_payment_status(payment_id):
+    """Fetch a payment's real status from Razorpay (authorized/captured/failed).
+
+    The client-supplied signature only proves the payment was created against
+    our order — it does NOT prove the money was actually captured. Razorpay
+    authorizes first and captures separately; a payment can be 'authorized'
+    (money held) or 'failed' (insufficient funds) while still producing a
+    signature. Fetching the live status closes the "failed payment still shows
+    success" hole.
+    """
+    if not payment_id:
+        return None
+    if requests is None:
+        return None
+    try:
+        resp = requests.get(
+            f"{RAZORPAY_API}/payments/{payment_id}",
+            auth=_auth(),
+            timeout=15,
+        )
+    except Exception as e:
+        frappe.log_error(f"Razorpay get_payment_status request failed: {e}", "Vyapcart Razorpay")
+        return None
+    if resp.status_code != 200:
+        frappe.log_error(f"Razorpay get_payment_status {resp.status_code}: {resp.text}", "Vyapcart Razorpay")
+        return None
+    data = resp.json()
+    return {
+        "id": data.get("id"),
+        "status": data.get("status"),  # authorized | captured | failed | refunded
+        "method": data.get("method"),
+        "amount": (data.get("amount") or 0) / 100.0,
+    }
+
+
 def verify_webhook_signature(body, signature):
     """Verify a Razorpay webhook signature (HMAC-SHA256 with webhook secret)."""
     secret = (_password_field("razorpay_webhook_secret") or "").strip()
