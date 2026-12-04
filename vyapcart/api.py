@@ -1675,6 +1675,29 @@ def get_order_by_payment(payment_id):
     return {"order": order.name, "public_order_number": order.public_order_number, "grand_total": order.grand_total, "payment_status": order.payment_status}
 
 
+@frappe.whitelist()
+def get_order_by_rz_order(razorpay_order_id):
+    """Recovery helper: find the customer's order by the Razorpay ORDER id.
+
+    The client always holds the `razorpay_order_id` it created, even when the
+    Razorpay checkout's error dialog doesn't hand back a `payment_id` (e.g. the
+    generic \"Something went wrong\" after PhonePe). Look the order up by the
+    Razorpay order id so the checkout can still recover a captured payment.
+    """
+    customer = frappe.db.get_value("Vyapcart Store Customer", {"user": frappe.session.user}, "name")
+    if not customer:
+        return {"order": None}
+    order = frappe.db.get_value(
+        "Vyapcart Marketplace Order",
+        {"razorpay_order_id": razorpay_order_id, "customer": customer, "payment_status": "Paid"},
+        ["name", "public_order_number", "grand_total", "payment_status"],
+        as_dict=True,
+    )
+    if not order:
+        return {"order": None}
+    return {"order": order.name, "public_order_number": order.public_order_number, "grand_total": order.grand_total, "payment_status": order.payment_status}
+
+
 def _fetch_shipment_tracking(order_name):
     """Fetch the shipment + status timeline for an order from vyapship.
 
