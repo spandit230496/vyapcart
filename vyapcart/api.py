@@ -616,10 +616,12 @@ def reject_product(product, comment=None):
 
 
 @frappe.whitelist(allow_guest=True)
-def get_products(category=None, search=None, limit=50, offset=0, min_price=None, max_price=None, sort=None, vendor=None):
+def get_products(category=None, search=None, limit=50, offset=0, min_price=None, max_price=None, sort=None, vendor=None, section=None):
     """Public storefront: list APPROVED products (optionally filtered).
 
     Filters: category, search, min_price, max_price, sort (price_asc|price_desc|rating_desc), vendor.
+    Section: 'top' | 'new' | 'best' — curated home-page ordering (top = promoted
+    first then best-selling; new = newest; best = by units actually ordered).
     """
     filters = {"status": "Approved"}
     # HTTP passes limit/offset as strings; coerce to int for pagination math.
@@ -655,6 +657,10 @@ def get_products(category=None, search=None, limit=50, offset=0, min_price=None,
     elif search:
         # On search, surface promoted products first (higher bid = higher priority).
         order_by = "promoted desc, promotion_priority desc, modified desc"
+    elif section == "new":
+        order_by = "creation desc"
+    elif section == "top":
+        order_by = "promoted desc, promotion_priority desc, modified desc"
 
     products = frappe.get_all(
         "Vyapcart Product",
@@ -681,6 +687,28 @@ def get_products(category=None, search=None, limit=50, offset=0, min_price=None,
     # Total matching count (for infinite-scroll pagination).
     total = frappe.get_all("Vyapcart Product", filters=filters, fields=["name"], limit_page_length=0)
     total_count = len(total)
+    # Curated sections: 'best' = by units actually ordered (real sales);
+    # 'top' = promoted first, then by units sold. Re-sort the fetched page.
+    if section in ("best", "top"):
+        sold = frappe.db.sql(
+            """
+            SELECT i.product, SUM(i.qty) AS units
+            FROM `tabVyapcart Marketplace Order Item` i
+            GROUP BY i.product
+            """,
+            as_dict=True,
+        )
+        sold_by_product = {r["product"]: float(r["units"] or 0) for r in sold}
+        if section == "best":
+            products.sort(key=lambda p: -sold_by_product.get(p.name, 0))
+        else:  # top: promoted first, then units sold
+            products.sort(
+                key=lambda p: (
+                    -(1 if p.get("promoted") else 0),
+                    -float(p.get("promotion_priority") or 0),
+                    -sold_by_product.get(p.name, 0),
+                )
+            )
     # Attach primary image + vendor display name (shop name) per product
     vendor_ids = {p.vendor for p in products if p.get("vendor")}
     vendor_names = {}
