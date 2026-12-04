@@ -1652,6 +1652,16 @@ def get_order(order):
         vo["vendor_name"] = vo_names.get(vo.vendor, vo.vendor)
     # Logistics tracking: pull the shipment + status timeline from vyapship.
     tracking = _fetch_shipment_tracking(doc.name)
+    # GST disclosure: prices are GST-inclusive (standard Indian retail). We do
+    # NOT add tax on top — we disclose the embedded tax at the configured rate
+    # so the invoice shows an "incl. GST (18%)" line without changing the total.
+    # Gated by the "Show GST on Invoice" toggle in Vyapkart Settings.
+    settings = frappe.get_cached_doc("Vyapkart Settings")
+    gst_rate = _as_float(settings.get("gst_rate") or 18)
+    show_gst = bool(settings.get("show_gst_on_invoice", 0))
+    tax_amount = 0.0
+    if show_gst and gst_rate and gst_rate > 0:
+        tax_amount = round(float(doc.grand_total or 0) * gst_rate / (100 + gst_rate), 2)
     return {
         "order": {
             "name": doc.name,
@@ -1664,7 +1674,13 @@ def get_order(order):
             "subtotal": doc.subtotal,
             "shipping_charge": doc.shipping_charge,
             "discount": doc.discount,
+            "coupon_code": doc.get("coupon_code"),
+            "coupon_discount": doc.get("coupon_discount"),
+            "referral_redeemed": doc.get("referral_redeemed"),
             "grand_total": doc.grand_total,
+            "show_gst_on_invoice": show_gst,
+            "gst_rate": gst_rate,
+            "tax_amount": tax_amount,
             "creation": doc.creation,
             "shipping_address": [a.as_dict() for a in doc.shipping_address],
         },

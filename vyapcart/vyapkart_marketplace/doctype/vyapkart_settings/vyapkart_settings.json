@@ -67,6 +67,9 @@
   "show_download_app_banner",
   "download_app_text",
   "download_app_link",
+  "section_break_tax",
+  "show_gst_on_invoice",
+  "gst_rate",
   "section_break_support",
   "support_email",
   "support_phone",
@@ -455,6 +458,25 @@
    "fieldtype": "Data",
    "label": "Banner Link",
    "description": "Optional link the banner points to (e.g. Play Store URL or /download). Leave blank to hide the link."
+  },
+  {
+   "fieldname": "section_break_tax",
+   "fieldtype": "Section Break",
+   "label": "Tax / GST"
+  },
+  {
+   "default": "1",
+   "description": "Show the GST disclosure line on order invoices. When OFF, no tax line is shown and the order total is unaffected.",
+   "fieldname": "show_gst_on_invoice",
+   "fieldtype": "Check",
+   "label": "Show GST on Invoice"
+  },
+  {
+   "default": "18",
+   "description": "GST % shown as an informational 'incl. GST' line on the order invoice. Prices are GST-inclusive; this only discloses the embedded tax, it does NOT change the price the customer pays.",
+   "fieldname": "gst_rate",
+   "fieldtype": "Percent",
+   "label": "GST Rate"
   },
   {
    "fieldname": "section_break_support",
