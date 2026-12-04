@@ -1595,6 +1595,13 @@ def _fetch_shipment_tracking(order_name):
         result["fulfillment_status"] = frappe.db.get_value(
             "Vyapcart Marketplace Order", order_name, "fulfillment_status"
         )
+        # Fall back to the order's own logistics provider (set when it was sent
+        # to logistics) so the storefront shows the provider name even if the
+        # vyapship lookup returns nothing.
+        order_provider = frappe.db.get_value(
+            "Vyapcart Marketplace Order", order_name, "logistics_provider"
+        )
+        result["logistics_provider"] = order_provider
         resp = _requests.get(
             "{0}/api/method/vyapship.api.get_shipment".format(base),
             params={"marketplace_order": order_name},
@@ -1608,7 +1615,7 @@ def _fetch_shipment_tracking(order_name):
         if not isinstance(data, dict):
             return result
         result["logistics_status"] = data.get("shipment_status")
-        result["logistics_provider"] = data.get("provider_name") or data.get("provider")
+        result["logistics_provider"] = data.get("provider_name") or data.get("provider") or order_provider
         result["tracking_number"] = data.get("tracking_number")
         result["shipment"] = data.get("shipment")
         result["status_log"] = data.get("status_log") or []
