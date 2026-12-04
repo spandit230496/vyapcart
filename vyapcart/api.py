@@ -1169,6 +1169,17 @@ def place_order(**kwargs):
             frappe.PermissionError,
         )
     kwargs = dict(kwargs)
+    # Online orders MUST go through the verified Razorpay flow
+    # (verify_razorpay_payment → _create_order_after_payment). Creating an
+    # Online order directly here would leave a "Placed" order with NO payment —
+    # which is exactly the "failed payment still shows Placed" bug. COD is the
+    # only method place_order may create directly (unpaid until delivery).
+    pay_method = (kwargs.get("payment_method") or "COD").upper()
+    if pay_method not in ("COD",):
+        frappe.throw(
+            _("Online orders are created only after a successful payment. Please complete the payment to place your order."),
+            frappe.PermissionError,
+        )
     order, customer, vendor_orders, items = _create_marketplace_order(user, kwargs)
 
     # Record the payment in the transaction ledger (success for COD, pending
@@ -2279,12 +2290,14 @@ def verify_razorpay_payment(order=None, razorpay_order_id=None, razorpay_payment
     # The signature alone does NOT mean the money was captured. Authorized-but-
     # not-captured and failed payments also produce a valid signature. Fetch the
     # payment's live status from Razorpay and refuse to mark the order Paid
-    # unless it was actually captured.
+    # (and refuse to CREATE the order in the pay-first flow) unless the payment
+    # was actually captured. 'authorized' = money held but NOT taken — the order
+    # must not be placed until capture succeeds.
     pay_status = rz.get_payment_status(razorpay_payment_id)
-    if pay_status and pay_status.get("status") not in ("captured", "authorized", None):
-        # 'failed' (or any non-captured/authorized state) = money NOT taken.
+    if pay_status and pay_status.get("status") not in ("captured", None):
+        # 'failed', 'authorized', etc. = money NOT taken / not settled.
         frappe.log_error(
-            f"Razorpay payment {razorpay_payment_id} not captured (status={pay_status.get('status')}); refusing to mark order paid",
+            f"Razorpay payment {razorpay_payment_id} not captured (status={pay_status.get('status')}); refusing to create/mark order paid",
             "Vyapcart Razorpay",
         )
         frappe.throw(
