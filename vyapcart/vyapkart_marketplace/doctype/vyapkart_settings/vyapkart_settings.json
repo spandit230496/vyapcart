@@ -61,6 +61,8 @@
   "home_banner_subtitle",
   "home_banner_image",
   "home_banner_link",
+  "section_break_sections",
+  "show_home_sections",
   "section_break_perks",
   "storefront_perks",
   "section_break_app_banner",
@@ -421,6 +423,18 @@
    "fieldtype": "Data",
    "label": "Banner Link",
    "description": "Optional internal link the banner navigates to (e.g. /category/Electronics)."
+  },
+  {
+   "fieldname": "section_break_sections",
+   "fieldtype": "Section Break",
+   "label": "Curated Sections"
+  },
+  {
+   "fieldname": "show_home_sections",
+   "fieldtype": "Check",
+   "default": "1",
+   "label": "Show Curated Sections",
+   "description": "Show the Top Products / New Arrivals / Best Sellers sections on the home page. When off, the curated rows are hidden."
   },
   {
    "fieldname": "section_break_perks",

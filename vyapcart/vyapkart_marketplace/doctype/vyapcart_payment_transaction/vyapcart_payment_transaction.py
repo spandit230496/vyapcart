@@ -51,7 +51,18 @@ class VyapcartPaymentTransaction(Document):
                     self.marketplace_order,
                     {"payment_status": "Paid", "erpnext_payment_entry": ""},
                 )
-        return self
+            # Backfill the payment id on the ORDER itself (it is set on the
+            # transaction row but was never mirrored onto the order). Callback-created
+            # orders previously had `razorpay_payment_id=None` on the order doc even
+            # though the payment was captured — breaks refund/return lookups.
+            # Only for real Razorpay payments (not COD pseudo-ids like COD-MO-*).
+            if self.marketplace_order and self.razorpay_payment_id and not self.razorpay_payment_id.startswith("COD-"):
+                frappe.db.set_value(
+                    "Vyapcart Marketplace Order",
+                    self.marketplace_order,
+                    {"razorpay_payment_id": self.razorpay_payment_id},
+                )
+            return self
 
     def mark_failed(self, reason=None):
         """Mark this attempt as failed (kept in the ledger for history)."""

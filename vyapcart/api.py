@@ -297,6 +297,8 @@ def get_storefront_config():
         "home_banner_subtitle": settings.get("home_banner_subtitle") or "",
         "home_banner_image": _file_url(settings.get("home_banner_image", "")),
         "home_banner_link": settings.get("home_banner_link") or "",
+        # Curated sections (Top / New / Best) visibility
+        "show_home_sections": bool(settings.get("show_home_sections", 1)),
         # Service perks
         "perks": perks,
         # Download app banner (top)
@@ -2531,7 +2533,7 @@ def verify_razorpay_payment(order=None, razorpay_order_id=None, razorpay_payment
 
     # If no marketplace order exists yet, create it now (payment already verified).
     if not order:
-        order = _create_order_after_payment(user, dict(kwargs), razorpay_order_id)
+        order = _create_order_after_payment(user, dict(kwargs), razorpay_order_id, razorpay_payment_id)
 
     order_doc = frappe.get_doc("Vyapcart Marketplace Order", order)
     cust = _get_current_customer_name()
@@ -2572,7 +2574,7 @@ def verify_razorpay_payment(order=None, razorpay_order_id=None, razorpay_payment
     return {"success": True, "transaction": tx_name, "payment_id": razorpay_payment_id, "order": order_doc.name}
 
 
-def _create_order_after_payment(user, kwargs, razorpay_order_id):
+def _create_order_after_payment(user, kwargs, razorpay_order_id, razorpay_payment_id=None):
     """Create the marketplace order after a verified Razorpay payment (Online).
 
     IDEMPOTENT: if an order already exists for this `razorpay_order_id`, return
@@ -2593,13 +2595,16 @@ def _create_order_after_payment(user, kwargs, razorpay_order_id):
     # Link the Razorpay order id + mark Paid. Use set_value (NOT order.save()) —
     # the doc was already saved (and its `modified` advanced by vendor-order /
     # stock updates), so a second save() raises TimestampMismatchError → HTTP 500.
+    fields = {
+        "razorpay_order_id": razorpay_order_id,
+        "payment_status": "Paid",
+    }
+    if razorpay_payment_id:
+        fields["razorpay_payment_id"] = razorpay_payment_id
     frappe.db.set_value(
         "Vyapcart Marketplace Order",
         order.name,
-        {
-            "razorpay_order_id": razorpay_order_id,
-            "payment_status": "Paid",
-        },
+        fields,
     )
     frappe.db.commit()
     return order.name
