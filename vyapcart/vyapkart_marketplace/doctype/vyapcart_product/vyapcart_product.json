@@ -188,8 +188,22 @@
    "label": "ERPNext Item",
    "options": "Item",
    "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "promoted",
+   "fieldtype": "Check",
+   "label": "Promoted",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "promotion_priority",
+   "fieldtype": "Currency",
+   "label": "Promotion Priority",
+   "read_only": 1
   }
- ],
+],
  "index_web_pages_for_search": 1,
  "links": [],
  "modified": "2026-11-29 00:00:00.000000",

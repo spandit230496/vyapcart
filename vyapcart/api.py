@@ -439,6 +439,100 @@ def submit_product(**kwargs):
 
 
 @frappe.whitelist()
+def submit_product_promotion(product, bid_amount, start_date=None, end_date=None):
+    """Vendor action: place a promotion bid on one of their own products.
+
+    Creates a Vyapkart Product Promotion (status Pending). The product must be
+    the current vendor's own and Approved. `is_active` becomes 1 when an admin
+    approves the promotion (status -> Active); the product's `promoted` flag and
+    `promotion_priority` are synced on save.
+    """
+    vendor = _get_current_vendor()
+    if not vendor:
+        frappe.throw(_("You are not registered as a vendor."), frappe.PermissionError)
+
+    product_name = frappe.db.get_value(
+        "Vyapcart Product",
+        {"name": product, "vendor": vendor},
+        ["name", "status"],
+        as_dict=True,
+    )
+    if not product_name:
+        frappe.throw(_("Product not found or not owned by you."), frappe.PermissionError)
+    if product_name.status != "Approved":
+        frappe.throw(_("Only approved products can be promoted."))
+
+    bid = _as_float(bid_amount)
+    if bid <= 0:
+        frappe.throw(_("Bid amount must be greater than zero."))
+
+    # Deactivate any existing active promotion on the same product so a new bid
+    # supersedes it (one active promotion per product).
+    existing = frappe.db.get_all(
+        "Vyapkart Product Promotion",
+        filters={"product": product, "is_active": 1},
+        fields=["name"],
+    )
+    for e in existing:
+        frappe.db.set_value("Vyapkart Product Promotion", e.name, {"is_active": 0, "status": "Cancelled"})
+
+    doc = frappe.new_doc("Vyapkart Product Promotion")
+    doc.product = product
+    doc.vendor = vendor
+    doc.bid_amount = bid
+    doc.start_date = start_date or frappe.utils.today()
+    doc.end_date = end_date
+    doc.status = "Pending"
+    doc.is_active = 0
+    doc.flags.ignore_permissions = True
+    doc.save(ignore_permissions=True)
+
+    return {"name": doc.name, "status": doc.status, "bid_amount": bid}
+
+
+@frappe.whitelist()
+def get_my_promotions():
+    """Vendor action: list the current vendor's promotion bids (newest first)."""
+    vendor = _get_current_vendor()
+    if not vendor:
+        return []
+    return frappe.get_all(
+        "Vyapkart Product Promotion",
+        filters={"vendor": vendor},
+        fields=["name", "product", "bid_amount", "start_date", "end_date", "status", "is_active", "creation"],
+        order_by="creation desc",
+        limit=50,
+    )
+
+
+@frappe.whitelist()
+def activate_promotion(promotion):
+    """Admin action: approve/activate a promotion bid (sets status Active)."""
+    if not _is_admin():
+        frappe.throw(_("Not permitted."), frappe.PermissionError)
+    doc = frappe.get_doc("Vyapkart Product Promotion", promotion)
+    doc.status = "Active"
+    doc.is_active = 1
+    doc.flags.ignore_permissions = True
+    doc.save(ignore_permissions=True)
+    return {"name": doc.name, "status": doc.status, "is_active": doc.is_active}
+
+
+@frappe.whitelist()
+def cancel_promotion(promotion):
+    """Vendor/admin action: cancel a promotion bid (deactivates it)."""
+    doc = frappe.get_doc("Vyapkart Product Promotion", promotion)
+    vendor = _get_current_vendor()
+    if not (_is_admin() or (vendor and doc.vendor == vendor)):
+        frappe.throw(_("Not permitted."), frappe.PermissionError)
+    doc.status = "Cancelled"
+    doc.is_active = 0
+    doc.flags.ignore_permissions = True
+    doc.save(ignore_permissions=True)
+    return {"name": doc.name, "status": doc.status, "is_active": doc.is_active}
+
+
+@frappe.whitelist()
 def get_my_products():
     """Vendor action: list the current vendor's products."""
     vendor = _get_current_vendor()
@@ -506,6 +600,9 @@ def get_products(category=None, search=None, limit=50, offset=0, min_price=None,
         order_by = "price desc"
     elif sort == "rating_desc":
         order_by = "modified desc"  # rating computed client-side; keep stable order
+    elif search:
+        # On search, surface promoted products first (higher bid = higher priority).
+        order_by = "promoted desc, promotion_priority desc, modified desc"
 
     products = frappe.get_all(
         "Vyapcart Product",
@@ -522,6 +619,8 @@ def get_products(category=None, search=None, limit=50, offset=0, min_price=None,
             "status",
             "wholesale_price",
             "wholesale_moq",
+            "promoted",
+            "promotion_priority",
         ],
         order_by=order_by,
         limit=limit,
@@ -799,6 +898,8 @@ def get_product(product):
         "wholesale_moq": doc.get("wholesale_moq") or 0,
         "stock_qty": doc.stock_qty,
         "sku": doc.sku,
+        "promoted": doc.get("promoted") or 0,
+        "promotion_priority": doc.get("promotion_priority") or 0,
         "attributes": [{"attr_name": a.attr_name, "attr_value": a.attr_value} for a in doc.attributes],
         "images": [{"image": i.image, "is_primary": i.is_primary} for i in doc.images],
     }
