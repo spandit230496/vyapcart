@@ -72,6 +72,13 @@
    "fieldtype": "Int",
    "label": "Referrals Count",
    "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "referral_redeemed_amount",
+   "fieldtype": "Currency",
+   "label": "Referral Redeemed Amount",
+   "read_only": 1
   }
 ],
  "permissions": [

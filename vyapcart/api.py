@@ -366,6 +366,29 @@ def get_referral_info():
         "reward_percentage": float(settings.get("referral_reward_percentage") or 0),
         "welcome_bonus": float(settings.get("referral_welcome_bonus") or 0),
         "referred_by": cust.get("referred_by") or "",
+        "redeemable": _referral_balance(cust),
+    }
+
+
+def _referral_balance(cust):
+    """Redeemable referral credit = earned - already redeemed."""
+    earned = float(cust.get("referral_reward_amount") or 0)
+    redeemed = float(cust.get("referral_redeemed_amount") or 0)
+    return max(0.0, round(earned - redeemed, 2))
+
+
+@frappe.whitelist()
+def get_referral_balance():
+    """Return the logged-in customer's redeemable referral credit."""
+    cust_name = _current_customer_name()
+    if not cust_name:
+        return {"balance": 0.0, "message": "not_logged_in"}
+    cust = frappe.get_doc("Vyapcart Store Customer", cust_name)
+    balance = _referral_balance(cust)
+    return {
+        "balance": balance,
+        "earned": float(cust.get("referral_reward_amount") or 0),
+        "redeemed": float(cust.get("referral_redeemed_amount") or 0),
     }
 
 
@@ -1285,6 +1308,47 @@ def _create_marketplace_order(user, kwargs):
         order.coupon_discount = coupon_discount
         # Reserve the usage (increment on order creation).
         coupon.db_set("used_count", (coupon.used_count or 0) + 1)
+
+    # Referral redemption: apply the customer's earned referral credit as a
+    # discount against this order. Validated against the remaining balance and
+    # the order total (subtotal + shipping - discount - coupon).
+    referral_redeem = _as_float(kwargs.get("referral_redeem"))
+    if referral_redeem and referral_redeem > 0:
+        cust_doc = frappe.get_doc("Vyapcart Store Customer", customer)
+        settings = frappe.get_cached_doc("Vyapkart Settings")
+        if not settings.get("referral_enabled", 0):
+            frappe.throw(_("Referral rewards are currently disabled."))
+        balance = _referral_balance(cust_doc)
+        if balance <= 0:
+            frappe.throw(_("You have no referral balance to redeem."))
+        # Can't redeem more than the order's payable total (before referral).
+        # order.subtotal is not set yet here (items appended below), so compute
+        # the item subtotal directly from the request items.
+        base_total = 0.0
+        for it in items:
+            product = frappe.get_doc("Vyapcart Product", it.get("product"))
+            base_total += float(product.price or 0) * float(it.get("qty") or 1)
+        payable = (
+            base_total
+            + float(order.shipping_charge or 0)
+            - float(order.discount or 0)
+            - float(order.coupon_discount or 0)
+        )
+        max_redeem = min(balance, max(0.0, payable))
+        if referral_redeem > max_redeem + 0.001:
+            frappe.throw(
+                _("You can redeem at most {0} on this order.").format(
+                    frappe.utils.fmt_money(max_redeem)
+                )
+            )
+        order.referral_redeemed = round(min(referral_redeem, max_redeem), 2)
+        # Mark the redemption as consumed so it cannot be double-spent. The
+        # customer's earned amount stays intact (history), only the redeemed
+        # counter grows.
+        cust_doc.db_set(
+            "referral_redeemed_amount",
+            round(float(cust_doc.get("referral_redeemed_amount") or 0) + float(order.referral_redeemed), 2),
+        )
 
     # Group items by vendor
     vendor_items = {}

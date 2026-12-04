@@ -29,6 +29,7 @@
   "discount",
   "coupon_code",
   "coupon_discount",
+  "referral_redeemed",
   "grand_total",
   "logistics_section",
   "logistics_status",
@@ -172,6 +173,13 @@
    "fieldname": "coupon_discount",
    "fieldtype": "Currency",
    "label": "Coupon Discount",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "referral_redeemed",
+   "fieldtype": "Currency",
+   "label": "Referral Redeemed",
    "read_only": 1
   },
   {

@@ -65,6 +65,7 @@ class VyapcartMarketplaceOrder(Document):
             + _num(self.shipping_charge)
             - _num(self.discount)
             - _num(self.coupon_discount)
+            - _num(self.referral_redeemed)
         )
 
     def on_update_after_submit(self):
