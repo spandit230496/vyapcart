@@ -708,6 +708,104 @@ def get_products(category=None, search=None, limit=50, offset=0, min_price=None,
     }
 
 
+def _attach_product_meta(products):
+    """Attach primary image + vendor display name to product dicts (for cards)."""
+    if not products:
+        return products
+    vendor_ids = {p.vendor for p in products if p.get("vendor")}
+    vendor_names = {}
+    if vendor_ids:
+        rows = frappe.db.get_all(
+            "Vyapcart Vendor",
+            filters={"name": ["in", list(vendor_ids)]},
+            fields=["name", "vendor_name", "business_name"],
+        )
+        vendor_names = {r.name: (r.vendor_name or r.business_name or r.name) for r in rows}
+    for p in products:
+        img = frappe.db.get_value(
+            "Vyapcart Product Image",
+            {"parent": p.name, "is_primary": 1},
+            "image",
+        )
+        if not img:
+            img = frappe.db.get_value("Vyapcart Product Image", {"parent": p.name}, "image")
+        p["image"] = img
+        p["vendor_name"] = vendor_names.get(p.get("vendor"), p.get("vendor"))
+    return products
+
+
+@frappe.whitelist(allow_guest=True)
+def get_home_sections(limit=8):
+    """Public storefront: curated product lists for the home page.
+
+    Returns three sections that all render with the SAME product card:
+      - top_products: promoted (highest priority) first, then best-selling
+      - new_arrivals: newest approved products (by creation)
+      - best_sellers: approved products by units actually ordered (real sales)
+    """
+    try:
+        limit = int(limit or 8)
+    except (TypeError, ValueError):
+        limit = 8
+    limit = max(1, min(limit, 24))
+
+    fields = [
+        "name",
+        "product_name",
+        "vendor",
+        "category",
+        "price",
+        "mrp",
+        "stock_qty",
+        "sku",
+        "status",
+        "wholesale_price",
+        "wholesale_moq",
+        "promoted",
+        "promotion_priority",
+    ]
+    approved = {"status": "Approved"}
+
+    # New arrivals: newest first.
+    new_rows = frappe.get_all(
+        "Vyapcart Product", filters=approved, fields=fields, order_by="creation desc", limit=limit
+    )
+
+    # Best sellers: units actually ordered across ALL marketplace orders.
+    sold = frappe.db.sql(
+        """
+        SELECT i.product, SUM(i.qty) AS units
+        FROM `tabVyapcart Marketplace Order Item` i
+        GROUP BY i.product
+        ORDER BY units DESC
+        """,
+        as_dict=True,
+    )
+    sold_by_product = {r["product"]: float(r["units"] or 0) for r in sold}
+
+    # Top products: promoted (higher priority first), then by units sold.
+    top = frappe.get_all(
+        "Vyapcart Product",
+        filters=approved,
+        fields=fields,
+        order_by="promoted desc, promotion_priority desc, modified desc",
+        limit=limit,
+    )
+    top.sort(key=lambda p: (-(1 if p.get("promoted") else 0), -float(p.get("promotion_priority") or 0), -sold_by_product.get(p.name, 0)))
+
+    # Best sellers list: approved products sorted by units sold (real sales).
+    best = frappe.get_all(
+        "Vyapcart Product", filters=approved, fields=fields, order_by="modified desc", limit=limit
+    )
+    best.sort(key=lambda p: -sold_by_product.get(p.name, 0))
+
+    return {
+        "top_products": _attach_product_meta(top[:limit]),
+        "new_arrivals": _attach_product_meta(new_rows),
+        "best_sellers": _attach_product_meta(best[:limit]),
+    }
+
+
 @frappe.whitelist(allow_guest=True)
 def get_wholesale_products(category=None, search=None, limit=50, offset=0):
     """Public wholesale (B2B) listing: APPROVED products with a wholesale price.
