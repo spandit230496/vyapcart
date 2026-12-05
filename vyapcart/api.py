@@ -4029,4 +4029,39 @@ def log_frontend_error(message=None, source=None, lineno=None, colno=None, stack
     return {"success": True}
 
 
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+def log_frontend_event(event=None, payload=None, path=None):
+    """Capture a frontend event (e.g. a Razorpay checkout response) into the
+    Frappe Error Log for diagnostics.
+
+    Distinct from `log_frontend_error`: this is for *expected* events whose
+    payload the developer wants to inspect (payment responses, UI state), not
+    for errors. Guest-accessible on purpose (payments happen in a guest/anonymous
+    session); it only WRITES to the log, never reads data.
+    """
+    _cap = lambda v, n=4000: (str(v)[:n] if v is not None else None)  # noqa: E731
+    event = _cap(event, 200) or "Frontend Event"
+    payload = _cap(payload, 4000)
+    path = _cap(path, 500)
+
+    user = frappe.session.user if frappe.session else None
+    detail_parts = []
+    if payload:
+        detail_parts.append(payload)
+    if path:
+        detail_parts.append(f"path: {path}")
+    if user:
+        detail_parts.append(f"user: {user}")
+    detail_parts.append(
+        f"user_agent: {frappe.request.headers.get('User-Agent', '') if frappe.request else ''}"
+    )
+
+    frappe.log_error(
+        "\n".join(detail_parts),
+        event,
+    )
+
+    return {"success": True}
+
+
 
