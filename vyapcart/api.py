@@ -2492,6 +2492,9 @@ def create_razorpay_order_for_checkout(amount, receipt=None):
 
 @frappe.whitelist()
 def verify_razorpay_payment(order=None, razorpay_order_id=None, razorpay_payment_id=None, razorpay_signature=None, **kwargs):
+
+    frappe.log_error("kwargs111", str(kwargs))
+    frappe.log_error("order", str(order))
     """Verify a successful Razorpay payment and record it (ledger + order Paid).
 
     For the "pay first, order only on success" flow, `order` may be empty/None and
@@ -3962,5 +3965,68 @@ def list_orders_with_logistics(status=None, limit=100):
         limit=limit,
     )
     return orders
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+def log_frontend_error(message=None, source=None, lineno=None, colno=None, stack=None, path=None):
+    """Capture a frontend (browser) error into the Frappe Error Log.
+
+    The storefront calls this from its global error handlers (window.onerror,
+    unhandledrejection, React error boundary) so client-side JS errors become
+    visible in desk -> Error Log (or `frappe.get_all("Error Log")`).
+
+    Guest-accessible on purpose: errors can fire before login or in a guest
+    session, and we only *write* to a log (no data is read or returned).
+    """
+    # Coerce numeric line/col to int (HTTP params arrive as strings).
+    try:
+        lineno = int(lineno) if lineno not in (None, "") else None
+    except (TypeError, ValueError):
+        lineno = None
+    try:
+        colno = int(colno) if colno not in (None, "") else None
+    except (TypeError, ValueError):
+        colno = None
+
+    # Cap the captured values so a chatty client can't flood the log or the
+    # Error Log detail column (which is a fixed-width text field).
+    _cap = lambda v, n=4000: (str(v)[:n] if v is not None else None)  # noqa: E731
+    message = _cap(message, 2000)
+    source = _cap(source, 500)
+    stack = _cap(stack, 4000)
+    path = _cap(path, 500)
+
+    location = []
+    if source:
+        location.append(str(source))
+    if lineno is not None:
+        loc = str(lineno)
+        if colno is not None:
+            loc += ":" + str(colno)
+        location.append(loc)
+    location_str = " @ ".join(location) if location else None
+
+    user = frappe.session.user if frappe.session else None
+
+    detail_parts = []
+    if message:
+        detail_parts.append(f"message: {message}")
+    if location_str:
+        detail_parts.append(f"location: {location_str}")
+    if stack:
+        detail_parts.append(f"stack:\n{stack}")
+    if path:
+        detail_parts.append(f"path: {path}")
+    if user:
+        detail_parts.append(f"user: {user}")
+    detail_parts.append(f"user_agent: {frappe.request.headers.get('User-Agent', '') if frappe.request else ''}")
+
+    frappe.log_error(
+        "\n".join(detail_parts),
+        "Frontend Error",
+    )
+
+    return {"success": True}
+
 
 
