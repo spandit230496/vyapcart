@@ -2492,9 +2492,6 @@ def create_razorpay_order_for_checkout(amount, receipt=None):
 
 @frappe.whitelist()
 def verify_razorpay_payment(order=None, razorpay_order_id=None, razorpay_payment_id=None, razorpay_signature=None, **kwargs):
-
-    frappe.log_error("kwargs111", str(kwargs))
-    frappe.log_error("order", str(order))
     """Verify a successful Razorpay payment and record it (ledger + order Paid).
 
     For the "pay first, order only on success" flow, `order` may be empty/None and
@@ -2506,7 +2503,6 @@ def verify_razorpay_payment(order=None, razorpay_order_id=None, razorpay_payment
     user = frappe.session.user
     if user == "Guest":
         frappe.throw(_("Please log in."), frappe.PermissionError)
-    frappe.log_error("Body", order)
     from vyapcart import razorpay_service as rz
 
     if not rz.verify_signature(razorpay_order_id, razorpay_payment_id, razorpay_signature):
@@ -2533,6 +2529,25 @@ def verify_razorpay_payment(order=None, razorpay_order_id=None, razorpay_payment
             _("Your payment was not completed (status: {0}). Please try again.").format(pay_status.get("status")),
             frappe.PermissionError,
         )
+
+    # Log the captured payment server-side. This is the authoritative capture of
+    # the Razorpay response: it fires regardless of which frontend callback
+    # path reached here (handler, recovery, error dialog), so a UPI/redirect
+    # payment is always recorded even when the browser's `handler` response is
+    # lost or never surfaces on the client.
+    frappe.log_error(
+        "\n".join(
+            [
+                f"razorpay_order_id: {razorpay_order_id}",
+                f"razorpay_payment_id: {razorpay_payment_id}",
+                f"razorpay_status: {(pay_status or {}).get('status')}",
+                f"razorpay_amount: {(pay_status or {}).get('amount')}",
+                f"razorpay_currency: {(pay_status or {}).get('currency')}",
+                f"order: {order}",
+            ]
+        ),
+        "Razorpay Payment Captured",
+    )
 
     # If no marketplace order exists yet, create it now (payment already verified).
     if not order:
